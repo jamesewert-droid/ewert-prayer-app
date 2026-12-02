@@ -1,9 +1,9 @@
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#3a1d4b</item>
-        <item name="android:navigationBarColor">#3a1d4b</item>
+        <item name="android:statusBarColor">#2a1240</item>
+        <item name="android:navigationBarColor">#2a1240</item>
         <item name="android:windowBackground">@color/bg</item>
     </style>
-    <color name="bg">#f6f3f9</color>
+    <color name="bg">#f7f3f8</color>
     <color name="plum">#3a1d4b</color>
 </resources>

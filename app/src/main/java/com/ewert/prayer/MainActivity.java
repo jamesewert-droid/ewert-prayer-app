@@ -9,6 +9,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.view.HapticFeedbackConstants;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -65,7 +66,21 @@ public class MainActivity extends Activity {
         });
 
         if (state != null) web.restoreState(state);
-        else web.loadUrl("file:///android_asset/index.html");
+        else web.loadUrl("file:///android_asset/index.html" + (wantsPrayerTime(getIntent()) ? "#pray-now" : ""));
+        Reminders.schedule(this);
+    }
+
+    private boolean wantsPrayerTime(Intent i) {
+        return i != null && i.getBooleanExtra("prayerTime", false);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (wantsPrayerTime(intent) && web != null) {
+            web.evaluateJavascript("window.startPrayerTime&&window.startPrayerTime()", null);
+        }
     }
 
     @Override
@@ -240,6 +255,30 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override public void run() { startActivityForResult(i, REQ_OPEN); }
             });
+        }
+
+        @JavascriptInterface
+        public void haptic() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); }
+            });
+        }
+
+        @JavascriptInterface
+        public String reminderInfo() {
+            return obj("on", prefs.getBoolean("remOn", false), "h", prefs.getInt("remH", 7), "m", prefs.getInt("remM", 0)).toString();
+        }
+
+        @JavascriptInterface
+        public void setReminder(boolean on, int hour, int minute) {
+            prefs.edit().putBoolean("remOn", on).putInt("remH", hour).putInt("remM", minute).apply();
+            Reminders.schedule(MainActivity.this);
+            if (on && android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 5); }
+                });
+            }
         }
 
         @JavascriptInterface
