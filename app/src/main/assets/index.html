@@ -129,6 +129,16 @@ details{margin:8px 0}summary{cursor:pointer;color:var(--plum2);font-weight:600;m
 .ptime .row{justify-content:center}
 .ptime .amen{min-height:56px;font-size:18px;padding:0 28px}
 .cross{display:block;margin:0 auto 6px}
+.ft{background:linear-gradient(135deg,#f2c46b,#d98a4a);color:#2a1800}
+.chip.w{background:#fbf0d9;color:#7a5a12}
+.kid{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:12px 0}
+.kid .kn{font:700 28px/1.1 "Cormorant Garamond",serif;margin-bottom:4px}
+.kid .kv{margin:10px 0 0;font:600 18px/1.35 "Cormorant Garamond",serif;color:var(--red)}
+.kid .kp{font:600 20px/1.45 "Source Sans 3",sans-serif;background:#fff6e3;border-radius:14px;padding:12px 14px;margin:10px 0;color:#3b2a00}
+.kid .kp.adult{font-size:17px;font-weight:400}
+.kid .pray{width:100%;min-height:52px;font-size:17px}
+.fam{border-bottom:1px solid var(--line);padding:8px 0}.fam b{font-size:17px}
+#kidAi .aiout{font:600 20px/1.45 "Source Sans 3",sans-serif;background:#fff6e3;color:#3b2a00}
 @media(max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.card h3{font-size:22px}.tabs a{font-size:13px}}
 @media(prefers-reduced-motion:no-preference){.pray.done{animation:glow .6s ease}@keyframes glow{from{transform:scale(1.08)}to{transform:scale(1)}}}
 </style>
@@ -255,8 +265,13 @@ const DEF_G=['Family','Friends','Church','Work','Health','Nation & world','Perso
 let items=jGet(LS,[]);if(!Array.isArray(items))items=[];
 let groups=jGet(GK,null);if(!Array.isArray(groups))groups=DEF_G.slice();
 let saved=jGet(SK,[]);if(!Array.isArray(saved))saved=[];
+const FK='prayerjournal.family',WHOLE='Whole family';
+let family=jGet(FK,null);if(!Array.isArray(family))family=[{name:'Cristina',kid:false,age:''},{name:'Sofia',kid:true,age:''},{name:'Olivia',kid:true,age:''},{name:'David',kid:true,age:''}];
+function saveFamily(){lsSet(FK,JSON.stringify(family));scheduleBackup()}
+const whoName=i=>i.who===WHOLE?'Whole family':family.some(f=>f.name===i.who)?i.who+'’s requests':'Not assigned';
+const whoChip=i=>i.who?`<span class="chip w">${esc(i.who===WHOLE?'Whole family':i.who+'’s')}</span> `:'';
 let catFilter='all',search='',sort=lsGet('pj.sort','recent'),openId=null,grpFilter='all';
-const backupData=()=>JSON.stringify({app:'PrayerJournal',version:3,saved:Date.now(),groups,items,prayers:saved});
+const backupData=()=>JSON.stringify({app:'PrayerJournal',version:4,saved:Date.now(),groups,items,prayers:saved,family});
 let bkT;function scheduleBackup(){if(!(NATIVE&&Android.autoBackup))return;clearTimeout(bkT);bkT=setTimeout(()=>Android.autoBackup(backupData()),2500)}
 function bkInfo(){try{return NATIVE?JSON.parse(Android.backupInfo()):{}}catch(e){return{}}}
 function saveItems(){lsSet(LS,JSON.stringify(items));scheduleBackup()}
@@ -317,13 +332,15 @@ function renderList(ans){
   const used=groups.filter(g=>tabList.some(i=>i.grp===g));const hasNone=tabList.some(i=>!groups.includes(i.grp));
   if(grpFilter!=='all'&&grpFilter!==''&&!used.includes(grpFilter))grpFilter='all';
   let list=tabList.filter(i=>grpFilter==='all'||(grpFilter===''?!groups.includes(i.grp):i.grp===grpFilter));
-  if(search){const s=search.toLowerCase();list=list.filter(i=>[i.name,i.note,i.grp,CATS[i.cat],ST[i.status],...(i.updates||[]).map(u=>u.text)].join(' ').toLowerCase().includes(s))}
+  if(search){const s=search.toLowerCase();list=list.filter(i=>[i.name,i.note,i.grp,i.who,CATS[i.cat],ST[i.status],...(i.updates||[]).map(u=>u.text)].join(' ').toLowerCase().includes(s))}
   const gi=i=>{const k=groups.indexOf(i.grp);return k<0?999:k};
-  list.sort(ans?(a,b)=>(b.ansAt||0)-(a.ansAt||0):sort==='group'?(a,b)=>gi(a)-gi(b)||a.name.localeCompare(b.name):sort==='name'?(a,b)=>a.name.localeCompare(b.name):sort==='least'?(a,b)=>(a.last||0)-(b.last||0):(a,b)=>(b.last||b.created)-(a.last||a.created));
+  const wi=i=>{if(i.who===WHOLE)return 900;const k=family.findIndex(f=>f.name===i.who);return k<0?999:k};
+  list.sort(ans?(a,b)=>(b.ansAt||0)-(a.ansAt||0):sort==='group'?(a,b)=>gi(a)-gi(b)||a.name.localeCompare(b.name):sort==='who'?(a,b)=>wi(a)-wi(b)||a.name.localeCompare(b.name):sort==='name'?(a,b)=>a.name.localeCompare(b.name):sort==='least'?(a,b)=>(a.last||0)-(b.last||0):(a,b)=>(b.last||b.created)-(a.last||a.created));
   let top='';
-  if(!ans&&tabList.length)top=`<div class="big2"><button class="pt" type="button" data-act="ptime">Prayer time<small>Pray through your list, one by one</small></button>${NATIVE?`<button class="aib" type="button" data-act="ai">Write a prayer<small>With Claude, from Scripture</small></button>`:`<button class="aib" type="button" data-act="ptime-least">Needs prayer<small>Start with the longest-waiting</small></button>`}</div>`;
+  const famNames=family.map(f=>f.name);const famLine=famNames.length>1?famNames.slice(0,-1).join(', ')+' & '+famNames[famNames.length-1]:famNames.join('');
+  if(!ans&&tabList.length)top=`<div class="big2"><button class="ft" type="button" data-act="ftime" style="grid-column:1/-1">Family prayer time<small>${famNames.length?esc(famLine)+' take turns':'Set up your family in More'}</small></button><button class="pt" type="button" data-act="ptime">Prayer time<small>Pray through your list, one by one</small></button>${NATIVE?`<button class="aib" type="button" data-act="ai">Write a prayer<small>With Claude, from Scripture</small></button>`:`<button class="aib" type="button" data-act="ptime-least">Needs prayer<small>Start with the longest-waiting</small></button>`}</div>`;
   if(ans&&tabList.length&&NATIVE)top=`<div class="big2"><button class="aib" type="button" data-act="aithanks" style="grid-column:1/-1">Write a prayer of thanksgiving<small>Thank Jesus for the prayers he has answered</small></button></div>`;
-  const bar=tabList.length?`<div class="bar"><input id="q" type="search" placeholder="Search ${ans?'answered prayers':'your requests'}" value="${esc(search)}" aria-label="Search">${ans?'':`<select id="sort" aria-label="Sort"><option value="recent">Recent</option><option value="least">Needs prayer</option><option value="group">By category</option><option value="name">A–Z</option></select>`}</div>`
+  const bar=tabList.length?`<div class="bar"><input id="q" type="search" placeholder="Search ${ans?'answered prayers':'your requests'}" value="${esc(search)}" aria-label="Search">${ans?'':`<select id="sort" aria-label="Sort"><option value="recent">Recent</option><option value="least">Needs prayer</option><option value="who">By family member</option><option value="group">By category</option><option value="name">A–Z</option></select>`}</div>`
     +(used.length?`<div class="chips" role="group" aria-label="Categories"><button type="button" data-grp="all" aria-pressed="${grpFilter==='all'}">All</button>${used.map(g=>`<button type="button" data-grp="${esc(g)}" aria-pressed="${grpFilter===g}">${esc(g)}</button>`).join('')}${hasNone?`<button type="button" data-grp="" aria-pressed="${grpFilter===''}">No category</button>`:''}</div>`:''):'';
   let body;
   if(!tabList.length){
@@ -331,14 +348,15 @@ function renderList(ans){
             :`<div class="empty"><h2>Who are you praying for?</h2><p>Add a person, a need or a situation. Each time you pray, tap “I prayed” and your journal keeps count. Add updates as things change.</p><p class="red">“Come unto me, all ye that labour and are heavy laden, and I will give you rest.” — Matthew 11:28</p></div>`;
   }else if(!list.length)body=`<div class="empty"><p>Nothing matches that.</p></div>`;
   else{let lastG=null;body=list.map(i=>{
-    let hdr='';const gname=grpName(i);
-    if(sort==='group'&&!ans&&gname!==lastG){lastG=gname;const n=list.filter(x=>grpName(x)===gname).length;hdr=`<div class="ghdr">${esc(gname)}<span>${n}</span></div>`}
+    let hdr='';
+    const gk=sort==='group'?grpName:sort==='who'?whoName:null;
+    if(gk&&!ans&&gk(i)!==lastG){lastG=gk(i);const n=list.filter(x=>gk(x)===lastG).length;hdr=`<div class="ghdr">${esc(lastG)}<span>${n}</span></div>`}
     const today=i.last&&dayKey(i.last)===dayKey(Date.now());const u=latest(i);
     const snip=ans?(i.ansNote?esc(i.ansNote):''):u?`<i>${esc(fmtS(u.t))}:</i> ${esc(u.text)}`:esc(i.note||'');
     return hdr+`<article class="card" data-id="${esc(i.id)}">
       <h3>${esc(i.name)}</h3>
       ${ans?`<span class="ans" style="grid-row:1/span 2;grid-column:2">Answered</span>`:`<button class="pray${today?' done':''}" data-pray="${esc(i.id)}" type="button">${today?'Prayed ✓':'I prayed'}</button>`}
-      <div class="meta">${!ans&&ST[i.status]?stPill(i.status)+' ':''}${i.grp?`<span class="chip">${esc(i.grp)}</span> `:''}${ans?'answered '+esc(fmtD(i.ansAt)):i.last?'prayed '+esc(ago(i.last)):'not prayed yet'}</div>
+      <div class="meta">${!ans&&ST[i.status]?stPill(i.status)+' ':''}${whoChip(i)}${i.grp?`<span class="chip">${esc(i.grp)}</span> `:''}${ans?'answered '+esc(fmtD(i.ansAt)):i.last?'prayed '+esc(ago(i.last)):'not prayed yet'}</div>
       ${snip?`<p class="note">${snip}</p>`:''}
       <div class="tally">${tally(i.count||0)}<b>${i.count||0}</b><span class="lbl">time${i.count===1?'':'s'} prayed</span></div>
     </article>`}).join('')}
@@ -372,7 +390,7 @@ function logPrayer(id,quiet){
 
 /* ---------- sheets ---------- */
 function sheet(html){$('#sheet').innerHTML=html;$('#sheet').scrollTop=0;$('#scrim').classList.add('on');document.body.style.overflow='hidden'}
-function close(){$('#scrim').classList.remove('on');document.body.style.overflow='';openId=null;pt=null}
+function close(){$('#scrim').classList.remove('on');document.body.style.overflow='';openId=null;pt=null;ft=null}
 const isOpen=()=>$('#scrim').classList.contains('on');
 function grpSelect(cur){return `<select id="fg"><option value="">No category</option>${groups.map(g=>`<option value="${esc(g)}"${g===cur?' selected':''}>${esc(g)}</option>`).join('')}<option value="__new">+ New category…</option></select>`}
 function stSelect(id,cur){return `<select id="${id}"><option value="">— none —</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}"${k===cur?' selected':''}>${esc(v)}</option>`).join('')}</select>`}
@@ -384,6 +402,7 @@ function editForm(id){
    <label class="field">Details<textarea id="fd" maxlength="3000" placeholder="What are you asking the Lord for?">${esc(it.note||'')}</textarea></label>
    <label class="field">Category${grpSelect(it.grp)}</label>
    <label class="field" id="fgNewL" hidden>New category name<input id="fgNew" maxlength="40"></label>
+   <label class="field">Whose request? <span class="lbl">(for Family prayer time)</span><select id="fw"><option value="">Not assigned</option>${family.map(f=>`<option value="${esc(f.name)}"${f.name===it.who?' selected':''}>${esc(f.name)}</option>`).join('')}<option value="${WHOLE}"${it.who===WHOLE?' selected':''}>Whole family</option></select></label>
    ${it.answered?'':`<label class="field">Current status${stSelect('fs',it.status)}</label>`}
    <label class="field">Scripture topic<select id="fc">${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${k===it.cat?' selected':''}>${esc(v)}</option>`).join('')}</select></label>
    ${id?`<p class="lbl">To record a change over time (better, worse, news), use “Add update” instead, so your history is kept.</p>`:''}
@@ -394,7 +413,7 @@ function editForm(id){
   $('#f').addEventListener('submit',e=>{e.preventDefault();
     const name=$('#fn').value.trim();if(!name)return;
     let grp=$('#fg').value;if(grp==='__new'){grp=$('#fgNew').value.trim();if(grp&&!groups.includes(grp)){groups.push(grp);saveGroups()}}
-    const vals={name,grp,cat:$('#fc').value,note:$('#fd').value.trim()};if($('#fs'))vals.status=$('#fs').value;
+    const vals={name,grp,who:$('#fw').value,cat:$('#fc').value,note:$('#fd').value.trim()};if($('#fs'))vals.status=$('#fs').value;
     if(id){Object.assign(it,vals);persist();openDetail(id);toast('Changes saved')}
     else{const n=Object.assign({id:uid8(),count:0,log:[],last:null,created:Date.now(),answered:false,updates:[]},vals);items.push(n);persist();openDetail(n.id)}
     render();});
@@ -420,7 +439,7 @@ function openDetail(id){
   const it=get(id);if(!it)return close();openId=id;
   const seed=(it.count||0)+id.length;const vs=[pick(it.cat,seed,true),pick(it.cat,seed+1,false)].filter((v,k,a)=>a.indexOf(v)===k);
   const U=ups(it);
-  sheet(`${it.grp?`<span class="chip">${esc(it.grp)}</span> `:''}<span class="chip t">${esc(CATS[it.cat]||'General')}</span>
+  sheet(`${whoChip(it)}${it.grp?`<span class="chip">${esc(it.grp)}</span> `:''}<span class="chip t">${esc(CATS[it.cat]||'General')}</span>
   <h2 style="margin-top:8px">${esc(it.name)}</h2>
   ${!it.answered&&ST[it.status]?`<p style="margin:8px 0 0">${stPill(it.status)}</p>`:''}
   ${it.note?`<p>${esc(it.note)}</p>`:''}
@@ -520,7 +539,7 @@ function syncPick(){
 }
 function itemLine(i,thanks){
   const U=ups(i).slice(0,4).reverse();
-  let s=`- ${i.name}${i.grp?` (category: ${i.grp})`:''}; topic: ${CATS[i.cat]||'General'}`;
+  let s=`- ${i.name}${i.grp?` (category: ${i.grp})`:''}${i.who?`; ${i.who===WHOLE?'a request for the whole family':`${i.who}'s request`}`:''}; topic: ${CATS[i.cat]||'General'}`;
   if(i.note)s+=`; details: ${i.note}`;
   if(!thanks&&ST[i.status])s+=`; current status: ${ST[i.status]}`;
   if(U.length)s+=`; updates over time: `+U.map(u=>`${fmtS(u.t)}${ST[u.status]?' ['+ST[u.status]+']':''}: ${u.text}`).join(' | ');
@@ -552,6 +571,8 @@ Length: ${words}. Output only the prayer as plain text in short paragraphs: no t
   Android.askClaude(lsGet('pj.model','claude-sonnet-5-5'),system,prompt);
 }
 function aiResult(p){
+  if(ai.target==='family'){ai.busy=false;ai.target='';const o=$('#kidAi');const b=document.querySelector('[data-act=ftai]');if(b){b.disabled=false;b.textContent='Write another with Claude'}
+    if(o)o.innerHTML=p.ok?`<div class="aiout">${esc(p.text)}</div><p class="lbl">Written by Claude.</p>`:`<p class="red">Couldn’t write the prayer: ${esc(p.error)}</p>`;if(p.ok)haptic();return}
   ai.busy=false;const out=$('#aiOut');syncPick();const b=$('#aigo');if(b&&!b.disabled)b.textContent='Write another';
   if(!out)return;
   if(!p.ok){out.innerHTML=`<p class="red">Couldn’t write the prayer: ${esc(p.error)}</p>`;return}
@@ -565,7 +586,7 @@ function aiResult(p){
 /* ---------- More ---------- */
 function cleanItem(r){
   const s=(x,n)=>String(x||'').slice(0,n);
-  return {id:typeof r.id==='string'&&/^[\w-]{1,60}$/.test(r.id)?r.id:uid8(),name:s(r.name,80),grp:s(r.grp,40),cat:CATS[r.cat]?r.cat:'general',note:s(r.note,3000),status:ST[r.status]?r.status:'',
+  return {id:typeof r.id==='string'&&/^[\w-]{1,60}$/.test(r.id)?r.id:uid8(),name:s(r.name,80),grp:s(r.grp,40),who:s(r.who,40),cat:CATS[r.cat]?r.cat:'general',note:s(r.note,3000),status:ST[r.status]?r.status:'',
     updates:Array.isArray(r.updates)?r.updates.filter(u=>u&&u.text).slice(0,500).map(u=>({id:s(u.id,40)||uid8(),t:+u.t||Date.now(),text:s(u.text,3000),status:ST[u.status]?u.status:''})):[],
     count:+r.count||0,log:Array.isArray(r.log)?r.log.filter(Number.isFinite).slice(0,500):[],last:+r.last||null,created:+r.created||Date.now(),answered:!!r.answered,ansNote:s(r.ansNote,3000),ansAt:+r.ansAt||null};
 }
@@ -575,6 +596,8 @@ function restoreData(text){
   if(!list)return -1;
   if(data&&Array.isArray(data.groups))for(const g of data.groups)if(typeof g==='string'&&g&&!groups.includes(g))groups.push(g.slice(0,40));
   if(data&&Array.isArray(data.prayers))for(const p of data.prayers)if(p&&typeof p.text==='string'&&!saved.some(x=>x.id===p.id))saved.push({id:String(p.id||uid8()).slice(0,40),t:+p.t||Date.now(),text:p.text.slice(0,20000),names:Array.isArray(p.names)?p.names.map(String).slice(0,60):[],ids:Array.isArray(p.ids)?p.ids.map(String).slice(0,60):[],kind:p.kind==='thanks'?'thanks':'pray'});
+  if(data&&Array.isArray(data.family))for(const f of data.family)if(f&&typeof f.name==='string'&&f.name&&!family.some(x=>x.name===f.name))family.push({name:f.name.slice(0,40),kid:!!f.kid,age:String(f.age||'').slice(0,3)});
+  saveFamily();
   let n=0;for(const r of list){if(!r||typeof r.name!=='string')continue;const it=cleanItem(r);
     if(it.grp&&!groups.includes(it.grp))groups.push(it.grp);
     items=items.filter(x=>x.id!==it.id);items.push(it);n++}
@@ -586,6 +609,12 @@ function renderMore(){
   const hh=String(rem.h??7).padStart(2,'0'),mm=String(rem.m??0).padStart(2,'0');
   const counts=g=>items.filter(i=>i.grp===g).length;
   $('#view').innerHTML=`
+  <section class="sec"><h2>Family</h2>
+  <p>Used for Family prayer time. Children get simple, kid-friendly prayers; adding an age helps Claude write at the right reading level.</p>
+  <ul class="glist">${family.map((f,k)=>`<li><span>${esc(f.name)} <span class="lbl">· ${famReqs(f.name).length} request${famReqs(f.name).length===1?'':'s'}${f.kid?' · child'+(f.age?', age '+esc(f.age):''):''}</span></span><button class="ghost" type="button" data-act="fup" data-k="${k}" aria-label="Move up"${k?'':' disabled'}>↑</button><button class="ghost" type="button" data-act="fedit" data-k="${k}">Edit</button></li>`).join('')}</ul>
+  <form id="fadd" class="bar"><input id="fname" maxlength="40" placeholder="Add a family member" aria-label="Family member name"><button class="pray" type="submit">Add</button></form>
+  </section>
+
   ${NATIVE?`<section class="sec"><h2>Daily reminder</h2>
   <p>A gentle notification each day with a word from Jesus. Tapping it opens Prayer time.</p>
   <label class="switch"><span>Remind me to pray</span><input type="checkbox" id="remOn"${rem.on?' checked':''}></label>
@@ -623,6 +652,7 @@ function renderMore(){
   <p class="lbl">The key stays on this phone. The names, details and updates of the requests you choose are sent to Anthropic to write the prayer.</p>
   </section>`:''}`;
   const m=$('#model');if(m){m.value=lsGet('pj.model','claude-sonnet-5-5');m.addEventListener('change',()=>lsSet('pj.model',m.value))}
+  $('#fadd').addEventListener('submit',e=>{e.preventDefault();const n=$('#fname').value.trim();if(!n)return;if(n===WHOLE||family.some(f=>f.name===n))return toast('That name is already in your family');family.push({name:n,kid:false,age:''});saveFamily();renderMore();famEdit(family.length-1)});
   $('#gadd').addEventListener('submit',e=>{e.preventDefault();const g=$('#gname').value.trim();if(!g)return;if(groups.includes(g))return toast('That category already exists');groups.push(g);saveGroups();renderMore();toast('Added '+g)});
   const kf=$('#keyf');if(kf)kf.addEventListener('submit',e=>{e.preventDefault();const k=$('#key').value.trim();if(!k)return toast('Paste your API key first');Android.setApiKey(k);renderMore();toast('API key saved')});
   const ro=$('#remOn'),rt=$('#remT');
@@ -633,6 +663,134 @@ function renameGroup(k){
   sheet(`<h2>Rename category</h2><form id="rg"><label class="field">Name<input id="rgn" maxlength="40" value="${esc(g)}"></label><div class="row"><button class="pray" type="submit">Save</button><button class="ghost" type="button" data-close>Cancel</button></div></form>`);
   $('#rg').addEventListener('submit',e=>{e.preventDefault();const n=$('#rgn').value.trim();if(!n||n===g)return close();if(groups.includes(n))return toast('That category already exists');
     groups[k]=n;items.forEach(i=>{if(i.grp===g)i.grp=n});if(grpFilter===g)grpFilter=n;persist();saveGroups();close();render()});
+}
+
+/* ---------- family prayer time ---------- */
+// Short KJV verses a child can read, by Scripture topic.
+const KV={
+ general:['Matthew 7:7 (part)','Ask, and it shall be given you;',1],
+ healing:['Jeremiah 17:14 (part)','Heal me, O LORD, and I shall be healed;',0],
+ salvation:['John 3:16','For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.',1],
+ protection:['Psalm 4:8','I will both lay me down in peace, and sleep: for thou, LORD, only makest me dwell in safety.',0],
+ provision:['Philippians 4:19','But my God shall supply all your need according to his riches in glory by Christ Jesus.',0],
+ guidance:['Proverbs 3:6','In all thy ways acknowledge him, and he shall direct thy paths.',0],
+ peace:['1 Peter 5:7','Casting all your care upon him; for he careth for you.',0],
+ strength:['Philippians 4:13','I can do all things through Christ which strengtheneth me.',0],
+ comfort:['Matthew 5:4','Blessed are they that mourn: for they shall be comforted.',1],
+ family:['John 13:34 (part)','That ye love one another; as I have loved you, that ye also love one another.',1],
+ forgiveness:['Ephesians 4:32','And be ye kind one to another, tenderhearted, forgiving one another, even as God for Christ\'s sake hath forgiven you.',0],
+ thanks:['Psalm 118:24','This is the day which the LORD hath made; we will rejoice and be glad in it.',0],
+ leaders:['Psalm 33:12 (part)','Blessed is the nation whose God is the LORD;',0]
+};
+// Kid-friendly prayers ({n} = what or who the request is for).
+const KP={
+ general:'we bring {n} to you. Please help, because you love us and you always hear our prayers.',
+ healing:'thank you for loving {n}. Please help {n} feel better and get strong again. Help the doctors and nurses, and help everyone not be scared.',
+ salvation:'thank you that you love {n} so much. Please help {n} know you and love you too.',
+ protection:'please keep {n} safe. Watch over {n} day and night, and help everyone not be afraid.',
+ provision:'you know everything we need. Please take care of {n} and give what is needed. Help us trust you.',
+ guidance:'please help with {n}. Show us what is right, like a light that shows the way.',
+ peace:'please take away the worries about {n}. Help everyone feel your peace and know you are close.',
+ strength:'please make {n} strong and brave. Help us not give up, because you are always with us.',
+ comfort:'please give comfort to {n}. When anyone is sad, help them feel your love like a big warm hug.',
+ family:'thank you for {n}. Help us love each other, be kind, and say sorry when we need to.',
+ forgiveness:'please help with {n}. Help us forgive, and thank you for always forgiving us.',
+ thanks:'thank you so much for {n}! You are so good to us.',
+ leaders:'please help {n}. Give our leaders wisdom to do what is right.'
+};
+const KST={better:'thank you that things are getting better! ',harder:'it is hard right now, but you are bigger than anything. ',partial:'thank you for helping already! ',waiting:'we are waiting and trusting you. '};
+function kidPrayer(it){let t=(KP[it.cat]||KP.general).replace(/\{n\}/g,it.name);const st=KST[it.status]||'';if(st)t=t[0].toUpperCase()+t.slice(1);return 'Dear Jesus, '+st+t+' In Jesus’ name, Amen.'}
+const famMember=n=>family.find(f=>f.name===n);
+const famReqs=n=>items.filter(i=>!i.answered&&i.who===n);
+let ft=null;
+function startFamilyTime(){
+  if(!family.length){location.hash='#more';render();return toast('Add your family in More first')}
+  ft={present:family.map(f=>f.name),swap:false,steps:[],k:-1,prayed:0};showFT();
+}
+function buildFT(){
+  const P=ft.present;ft.steps=[];
+  P.forEach((m,x)=>{const target=ft.swap&&P.length>1?P[(x+1)%P.length]:m;ft.steps.push({by:m,target})});
+  if(items.some(i=>!i.answered&&i.who===WHOLE))ft.steps.push({by:WHOLE,target:WHOLE});
+}
+function ftReqCard(it,kidMode){
+  const u=latest(it);
+  const kv=KV[it.cat]||KV.general;const v=pick(it.cat,(it.count||0),true);
+  const done=it.last&&dayKey(it.last)===dayKey(Date.now());
+  return `<div class="kid"><div class="kn">${esc(it.name)}</div>
+  <div>${stPill(it.status)}${it.grp?` <span class="chip">${esc(it.grp)}</span>`:''}</div>
+  ${it.note?`<p style="margin:6px 0 0">${esc(it.note)}</p>`:''}
+  ${u?`<p class="lbl" style="margin:4px 0 0">Latest, ${esc(fmtS(u.t))}: ${esc(u.text)}</p>`:''}
+  ${kidMode?`<blockquote class="kv">“${esc(kv[1])}” <span class="lbl">— ${esc(kv[0])}${kv[2]?', words of Jesus':''}</span></blockquote><div class="kp">${esc(kidPrayer(it))}</div>`
+   :`<blockquote class="kv">${esc(v.t)} <span class="lbl">— ${esc(v.r)}</span></blockquote><div class="kp adult">${prayFor(v,it.name)}</div>`}
+  <button class="pray${done?' done':''}" type="button" data-act="ftamen" data-id="${esc(it.id)}">${done?'Prayed ✓':'Amen — we prayed'}</button></div>`;
+}
+function showFT(){
+  if(!ft)return;
+  if(ft.k<0){
+    const v=V.find(x=>x.r==='Matthew 18:19–20')||V[0];
+    return sheet(`<div class="ptime">${crossSvg()}<h2>Family prayer time</h2>${verseCard(v)}</div>
+    <h3 class="sub">Everyone’s prayer requests</h3>
+    ${[...family.map(f=>f.name),WHOLE].map(n=>{const r=famReqs(n);if(n===WHOLE&&!r.length)return'';return `<div class="fam"><b>${esc(n===WHOLE?'Whole family':n)}</b>${famMember(n)&&famMember(n).kid?' <span class="lbl">· child</span>':''}<div class="lbl">${r.length?r.map(i=>esc(i.name)+(ST[i.status]?` (${esc(ST[i.status])})`:'')).join(' · '):'No requests yet — can add during their turn'}</div></div>`}).join('')}
+    <h3 class="sub">Who’s praying tonight?</h3>
+    <div class="pick" style="max-height:none">${family.map(f=>`<label><input type="checkbox" name="fp" value="${esc(f.name)}"${ft.present.includes(f.name)?' checked':''}><span>${esc(f.name)}</span><small>${famReqs(f.name).length} request${famReqs(f.name).length===1?'':'s'}</small></label>`).join('')}</div>
+    <label class="switch" style="margin-top:8px"><span>Pray for each other<br><span class="lbl">Each person prays for the next person’s requests</span></span><input type="checkbox" id="ftSwap"${ft.swap?' checked':''}></label>
+    <div class="row" style="justify-content:center"><button class="pray amen" type="button" data-act="ftbegin">Begin</button><button class="ghost" type="button" data-close>Not now</button></div>`);
+  }
+  if(ft.k>=ft.steps.length){
+    const n=ft.prayed;ft=null;render();
+    const v=V.find(x=>x.r==='Numbers 6:24–26')||V[0];
+    return sheet(`<div class="ptime">${crossSvg()}<h2>Amen!</h2><p>Your family prayed for ${n} request${n===1?'':'s'} together.</p>${verseCard(v)}<div class="row"><button class="pray amen" type="button" data-close>Done</button></div></div>`);
+  }
+  const s=ft.steps[ft.k];const whole=s.target===WHOLE;
+  const by=famMember(s.by);const kidMode=whole?family.some(f=>f.kid&&ft.present.includes(f.name)):!!(by&&by.kid);
+  const reqs=famReqs(s.target);
+  const title=whole?'Everyone together':s.by===s.target?`${s.by}’s turn`:`${s.by} prays for ${s.target}`;
+  const canAI=NATIVE&&Android.hasApiKey()&&reqs.length;
+  sheet(`<div class="ptime"><div class="lbl">${ft.k+1} of ${ft.steps.length}</div><div class="prog"><i style="width:${Math.round(ft.k/ft.steps.length*100)}%"></i></div>
+  <h2>${esc(title)}</h2>
+  <p class="lbl">${whole?'Requests for the whole family':reqs.length?`${esc(s.target)}’s prayer request${reqs.length===1?'':'s'}`:''}</p></div>
+  ${reqs.map(it=>ftReqCard(it,kidMode)).join('')}
+  ${!reqs.length?`<div class="empty" style="padding:16px 6px"><p>${esc(s.target)} doesn’t have any requests yet. What would ${esc(s.target)} like to pray for?</p></div>`:''}
+  ${canAI?`<button class="aib" style="width:100%;min-height:52px;margin-top:4px" type="button" data-act="ftai">Write ${whole?'a family prayer':`a prayer for ${esc(s.by)} to pray`} with Claude</button><div id="kidAi"></div>`:''}
+  ${whole?'':`<details${reqs.length?'':' open'}><summary>+ Add a request for ${esc(s.target)}</summary>
+   <form id="ftaddf"><label class="field">What to pray for<input id="ftaddn" maxlength="80" placeholder="e.g. Grandma’s cold, my spelling test"></label>
+   <label class="field">What kind of prayer?<select id="ftaddc">${Object.entries(CATS).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+   <button class="pray" type="submit">Add for ${esc(s.target)}</button></form></details>`}
+  <div class="row" style="justify-content:space-between;margin-top:16px"><button class="ghost" type="button" data-act="ftprev">${ft.k?'Back':'Start'}</button><button class="pray amen" type="button" data-act="ftnext">${ft.k+1<ft.steps.length?'Next':'Finish'}</button></div>`);
+  const f=$('#ftaddf');
+  if(f)f.addEventListener('submit',e=>{e.preventDefault();const name=$('#ftaddn').value.trim();if(!name)return;
+    items.push({id:uid8(),name,grp:'',who:s.target,cat:$('#ftaddc').value,note:'',status:'waiting',updates:[],count:0,log:[],last:null,created:Date.now(),answered:false});
+    persist();render();showFT();toast('Added for '+s.target)});
+}
+function ftAI(){
+  const s=ft.steps[ft.k];const whole=s.target===WHOLE;const reqs=famReqs(s.target);if(!reqs.length)return;
+  const by=famMember(s.by);const kid=whole?family.some(f=>f.kid&&ft.present.includes(f.name)):!!(by&&by.kid);
+  const ages=whole?family.filter(f=>f.kid&&ft.present.includes(f.name)&&f.age).map(f=>f.age):(by&&by.age?[by.age]:[]);
+  const reader=whole?'the whole family together':s.by;
+  const system=kid?`You write prayers for children to read aloud at family prayer time, prayed to God in the name of Jesus.
+Use simple words and short sentences that ${ages.length?'a child aged '+ages.join(' or ')+' can read':'a young child can read'}. Be warm, hopeful and concrete, about 70 to 120 words.
+Pray for each request by name, in the voice of the one praying ("Dear Jesus, ..."). Take account of how each request is going.
+You may include one short, simple Bible verse quoted exactly from the King James Version, with its reference. Do not invent facts about anyone.
+Plain text only: no title, no markdown, no lists. End with "In Jesus' name, Amen."`
+  :`You write short prayers for family prayer time, prayed to the Father in the name of Jesus Christ. About 120 words, warm and simple enough for children listening.
+Pray for each request by name, taking account of how it is going. Quote Scripture only from the King James Version, word for word, with the reference; never invent a verse or facts. Plain text only. End with "In Jesus' name, Amen."`;
+  const prompt=`This prayer will be read by ${reader}${!whole&&s.by!==s.target?`, who is praying for ${s.target}'s requests`:''}.\nRequests:\n`+reqs.map(i=>itemLine(i,false)).join('\n')+'\n\nPlease write the prayer.';
+  ai={ids:reqs.map(i=>i.id),kind:'pray',text:'',busy:true,names:reqs.map(i=>i.name),target:'family'};
+  const b=document.querySelector('[data-act=ftai]');if(b){b.disabled=true;b.textContent='Writing…'}
+  $('#kidAi').innerHTML='<p class="lbl">Claude is writing…</p>';
+  Android.askClaude(lsGet('pj.model','claude-sonnet-5-5'),system,prompt);
+}
+
+function famEdit(k){
+  const f=family[k];
+  sheet(`<h2>${esc(f.name)}</h2><form id="fe"><label class="field">Name<input id="fen" maxlength="40" value="${esc(f.name)}"></label>
+  <label class="switch"><span>Child <span class="lbl">(gets kid-friendly prayers)</span></span><input type="checkbox" id="fek"${f.kid?' checked':''}></label>
+  <label class="field">Age (optional)<input id="fea" inputmode="numeric" maxlength="3" value="${esc(f.age||'')}"></label>
+  <div class="row"><button class="pray" type="submit">Save</button><button class="ghost" type="button" data-close>Cancel</button><button class="danger" type="button" data-act="fdel" data-k="${k}">Remove</button></div></form>`);
+  $('#fe').addEventListener('submit',e=>{e.preventDefault();const n=$('#fen').value.trim();if(!n)return;
+    if(n!==f.name&&(n===WHOLE||family.some(x=>x.name===n)))return toast('That name is already in your family');
+    items.forEach(i=>{if(i.who===f.name)i.who=n});f.name=n;f.kid=$('#fek').checked;f.age=$('#fea').value.replace(/\D/g,'');
+    persist();saveFamily();close();render()});
 }
 
 /* ---------- actions ---------- */
@@ -648,6 +806,17 @@ function act(a,b){
   case 'ptskip':pt.k++;return showPT();
   case 'ptend':pt.k=pt.ids.length;return showPT();
   case 'ptupd':{const back=pt;close();pt=null;updateForm(d.id);ptResume=back;return}
+  case 'ftime':return startFamilyTime();
+  case 'ftbegin':{ft.present=[...document.querySelectorAll('input[name=fp]:checked')].map(x=>x.value);ft.swap=$('#ftSwap').checked;if(!ft.present.length)return toast('Choose who is praying');buildFT();ft.k=0;return showFT()}
+  case 'ftnext':ft.k++;return showFT();
+  case 'ftprev':ft.k--;return showFT();
+  case 'ftamen':{if(b.classList.contains('done'))return;logPrayer(d.id,true);ft.prayed++;b.classList.add('done');b.textContent='Prayed ✓';return}
+  case 'ftai':return ftAI();
+  case 'fup':if(k>0){[family[k-1],family[k]]=[family[k],family[k-1]];saveFamily();renderMore()}return;
+  case 'fedit':return famEdit(k);
+  case 'fdel':{const f=family[k];const n=famReqs(f.name).length;
+    return sheet(`<h2>Remove ${esc(f.name)}?</h2><p>${n?`${n} request${n===1?'':'s'} will stay in your list, just not assigned to anyone. `:''}Nothing is deleted.</p><div class="row"><button class="danger" type="button" data-act="fdel2" data-k="${k}">Remove</button><button class="ghost" type="button" data-close>Cancel</button></div>`)}
+  case 'fdel2':{const f=family[k];family.splice(k,1);items.forEach(i=>{if(i.who===f.name)i.who=''});persist();saveFamily();close();return render()}
   case 'upd':return updateForm(d.id);
   case 'uedit':return updateForm(d.id,d.uid);
   case 'udel':{const it=get(d.id);const u=(it.updates||[]).find(x=>x.id===d.uid);it.updates=(it.updates||[]).filter(x=>x.id!==d.uid);persist();render();openDetail(d.id);
