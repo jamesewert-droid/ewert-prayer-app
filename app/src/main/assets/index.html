@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#3a1d4b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Prayers">
+<title>Prayer Journal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: tender, quiet, devotional; few hues, lots of air.
+   IDEA: a prayer journal where each request collects tally marks like a hand-kept ledger.
+   PICTURE: the working list itself; each card's tally marks are the image.
+   COLOUR/TYPE: deep plum + soft lavender + one gold accent; Cormorant Garamond titles, Source Sans body.
+   LAYOUT: phone-first single column, sticky tabs, bottom action button, sheets for detail. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f3f9,#141018);--card:light-dark(#ffffff,#211a29);--ink:light-dark(#1f1726,#efe9f5);
+--mute:light-dark(#6c6176,#a99db5);--line:light-dark(#e4dcec,#33293d);--plum:#3a1d4b;--plum2:light-dark(#5b3373,#c9a6e0);
+--soft:light-dark(#ece4f4,#2b2135);--gold:#c8962e;--ok:light-dark(#2f6b4f,#8fd1ae)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip;padding-bottom:110px}
+h1,h2,h3{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.top{background:var(--plum);color:#f5eefa;padding:22px max(5vw,16px) 18px}
+.top h1{font-size:clamp(34px,8vw,46px)}
+.top p{margin:4px 0 14px;color:#d9c8e6;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stat{background:rgba(255,255,255,.08);border-radius:12px;padding:8px 10px}
+.stat b{display:block;font:700 24px/1.1 "Cormorant Garamond",serif;color:#fff}
+.stat span{font-size:13px;color:#d9c8e6}
+.wrap{max-width:720px;margin:0 auto;padding:0 max(4vw,14px)}
+.verse{margin:16px 0;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.verse small,.lbl{font-size:13px;color:var(--mute);font-weight:600}
+.verse blockquote{margin:6px 0 4px;font:600 21px/1.3 "Cormorant Garamond",serif}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}
+.tabs a{flex:1;text-align:center;text-decoration:none;color:var(--mute);font-weight:700;padding:10px 4px;border-radius:12px;min-height:44px}
+.tabs a[aria-current=page]{background:var(--soft);color:var(--plum2)}
+.bar{display:flex;gap:8px;margin:14px 0}
+.bar input,.bar select{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;min-height:44px}
+.bar select{flex:0 0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.card h3{font-size:24px;cursor:pointer}
+.card .meta{grid-column:1;font-size:14px;color:var(--mute)}
+.card .note{grid-column:1/-1;font-size:15px;margin:2px 0 0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tally{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:6px}
+.tally svg{height:26px;flex:none}
+.tally b{font:700 26px/1 "Cormorant Garamond",serif;color:var(--plum2)}
+.pray{background:var(--plum);color:#fff;grid-row:1/span 2;grid-column:2;white-space:nowrap}
+.pray.done{background:var(--gold);color:#241500}
+.chip{display:inline-block;font-size:13px;font-weight:700;background:var(--soft);color:var(--plum2);border-radius:99px;padding:2px 10px}
+.ans{color:var(--ok);font-weight:700}
+.empty{text-align:center;color:var(--mute);padding:40px 10px}
+.empty h2{font-size:28px;color:var(--ink);margin-bottom:6px}
+.fab{position:fixed;right:max(5vw,16px);bottom:24px;background:var(--gold);color:#241500;font-size:17px;min-height:56px;padding:0 24px;border-radius:99px;box-shadow:0 8px 24px rgba(30,10,40,.3);z-index:8}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
+.chips button{flex:none;background:var(--card);border:1px solid var(--line);color:var(--ink);font-weight:600;min-height:40px;border-radius:99px}
+.chips button[aria-pressed=true]{background:var(--plum);color:#fff;border-color:var(--plum)}
+.sc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.sc .ref{font-weight:700;color:var(--plum2);font-size:15px}
+.sc blockquote{margin:6px 0;font:600 19px/1.35 "Cormorant Garamond",serif}
+.sc .pr{font-size:15px;background:var(--soft);border-radius:10px;padding:10px 12px;margin-top:8px}
+.ghost{background:transparent;color:var(--plum2);border:1px solid var(--line)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.scrim{position:fixed;inset:0;background:rgba(20,8,28,.55);display:none;z-index:20;align-items:flex-end;justify-content:center}
+.scrim.on{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:20px max(5vw,18px) 28px}
+.sheet h2{font-size:32px}
+.field{display:block;margin:14px 0}
+.field input,.field select,.field textarea{display:block;width:100%;margin-top:4px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;min-height:44px}
+.field textarea{min-height:90px;resize:vertical}
+.big{display:flex;align-items:baseline;gap:10px;margin:10px 0}
+.big b{font:700 56px/1 "Cormorant Garamond",serif;color:var(--plum2)}
+.log{list-style:none;padding:0;margin:6px 0;font-size:14px;color:var(--mute);columns:2}
+.testi{border-left:4px solid var(--ok);background:var(--card);padding:10px 14px;border-radius:0 12px 12px 0;margin:12px 0}
+.danger{background:transparent;color:#b3261e;border:1px solid var(--line)}
+.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:30;max-width:92vw}
+.toast.on{display:flex}.toast button{background:transparent;color:var(--gold);min-height:36px;padding:0 6px}
+.status{font-size:13px;color:var(--mute);text-align:center;margin:18px 0 6px}
+details{margin:8px 0 20px;font-size:15px}summary{cursor:pointer;color:var(--plum2);font-weight:600;min-height:44px;display:flex;align-items:center}
+@media(max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.card h3{font-size:22px}}
+@media(prefers-reduced-motion:no-preference){.pray.done{animation:glow .6s ease}@keyframes glow{from{transform:scale(1.08)}to{transform:scale(1)}}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Prayer Journal</h1>
+  <p>Pray without ceasing. — 1 Thessalonians 5:17</p>
+  <div class="stats">
+    <div class="stat"><b id="sAct">0</b><span>Praying for</span></div>
+    <div class="stat"><b id="sTot">0</b><span>Times prayed</span></div>
+    <div class="stat"><b id="sAns">0</b><span>Answered</span></div>
+    <div class="stat"><b id="sStr">0</b><span>Day streak</span></div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="verse" id="daily"></section>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#praying" id="tPraying">Praying</a>
+    <a href="#answered" id="tAnswered">Answered</a>
+    <a href="#scripture" id="tScripture">Scripture</a>
+  </nav>
+  <div id="view"></div>
+  <p class="status" id="status">Saved on this phone.</p>
+  <details id="backup">
+    <summary>Backup &amp; restore</summary>
+    <p>Copy your whole journal as text to keep somewhere safe, or paste a backup to restore it.</p>
+    <div class="row"><button class="ghost" id="copyBk" type="button">Copy backup</button><button class="ghost" id="shareBk" type="button" hidden>Share backup</button></div>
+    <label class="field">Paste a backup<textarea id="bkIn"></textarea></label>
+    <button class="ghost" id="restore" type="button">Restore from backup</button>
+  </details>
+</main>
+<button class="fab" id="add" type="button">+ Add prayer</button>
+<div class="scrim" id="scrim"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast"><span id="tMsg"></span><button id="tUndo" type="button">Undo</button></div>
+
+<script>
+{
+const CATS={general:'General',healing:'Healing',salvation:'Salvation',protection:'Protection',provision:'Provision',guidance:'Wisdom & guidance',peace:'Peace & worry',strength:'Strength',comfort:'Comfort & grief',family:'Family & marriage',forgiveness:'Forgiveness',thanks:'Thanksgiving',leaders:'Leaders & nations'};
+// Scripture: King James Version (public domain). p = a prayer drawn from the verse; {n} = who/what you pray for.
+const V=[
+{c:'general',r:'Matthew 6:9–13',t:'Our Father which art in heaven, Hallowed be thy name. Thy kingdom come. Thy will be done in earth, as it is in heaven. Give us this day our daily bread. And forgive us our debts, as we forgive our debtors. And lead us not into temptation, but deliver us from evil: For thine is the kingdom, and the power, and the glory, for ever. Amen.',p:'Father, hallowed be thy name. Let thy kingdom come and thy will be done for {n}. Give daily bread, forgive, lead not into temptation, and deliver from evil. Amen.'},
+{c:'general',r:'1 Chronicles 4:10',t:'And Jabez called on the God of Israel, saying, Oh that thou wouldest bless me indeed, and enlarge my coast, and that thine hand might be with me, and that thou wouldest keep me from evil, that it may not grieve me! And God granted him that which he requested.',p:'God of Israel, bless {n} indeed. Enlarge what thou hast given, let thine hand be upon it, and keep it from evil.'},
+{c:'protection',r:'Numbers 6:24–26',t:'The LORD bless thee, and keep thee: The LORD make his face shine upon thee, and be gracious unto thee: The LORD lift up his countenance upon thee, and give thee peace.',p:'LORD, bless and keep {n}. Make thy face shine upon them, be gracious, lift up thy countenance, and give peace.'},
+{c:'protection',r:'Psalm 91:1–2',t:'He that dwelleth in the secret place of the most High shall abide under the shadow of the Almighty. I will say of the LORD, He is my refuge and my fortress: my God; in him will I trust.',p:'Most High, hide {n} in thy secret place and keep them under the shadow of the Almighty. Be their refuge and fortress.'},
+{c:'protection',r:'Psalm 121:7–8',t:'The LORD shall preserve thee from all evil: he shall preserve thy soul. The LORD shall preserve thy going out and thy coming in from this time forth, and even for evermore.',p:'LORD, preserve {n} from all evil. Keep their soul, their going out and their coming in, from this time forth.'},
+{c:'healing',r:'Jeremiah 17:14',t:'Heal me, O LORD, and I shall be healed; save me, and I shall be saved: for thou art my praise.',p:'O LORD, heal {n}, and they shall be healed; save, and they shall be saved. Thou art our praise.'},
+{c:'healing',r:'James 5:15–16',t:'And the prayer of faith shall save the sick, and the Lord shall raise him up; and if he have committed sins, they shall be forgiven him. Confess your faults one to another, and pray one for another, that ye may be healed. The effectual fervent prayer of a righteous man availeth much.',p:'Lord, I bring {n} to thee in the prayer of faith. Raise them up and make them whole, for fervent prayer availeth much.'},
+{c:'healing',r:'3 John 1:2',t:'Beloved, I wish above all things that thou mayest prosper and be in health, even as thy soul prospereth.',p:'Father, above all things let {n} prosper and be in health, even as the soul prospereth.'},
+{c:'salvation',r:'2 Peter 3:9',t:'The Lord is not slack concerning his promise, as some men count slackness; but is longsuffering to us-ward, not willing that any should perish, but that all should come to repentance.',p:'Lord, thou art not willing that any should perish. Be longsuffering with {n} and draw them to repentance.'},
+{c:'salvation',r:'1 Timothy 2:3–4',t:'For this is good and acceptable in the sight of God our Saviour; Who will have all men to be saved, and to come unto the knowledge of the truth.',p:'God our Saviour, thou wilt have all men to be saved. Bring {n} to the knowledge of the truth.'},
+{c:'salvation',r:'Acts 16:31',t:'And they said, Believe on the Lord Jesus Christ, and thou shalt be saved, and thy house.',p:'Lord Jesus, give {n} faith to believe on thee and be saved, and their whole house with them.'},
+{c:'salvation',r:'Ephesians 1:17–18',t:'That the God of our Lord Jesus Christ, the Father of glory, may give unto you the spirit of wisdom and revelation in the knowledge of him: The eyes of your understanding being enlightened; that ye may know what is the hope of his calling, and what the riches of the glory of his inheritance in the saints,',p:'Father of glory, give {n} the spirit of wisdom and revelation in the knowledge of thee. Enlighten the eyes of their understanding.'},
+{c:'provision',r:'Philippians 4:19',t:'But my God shall supply all your need according to his riches in glory by Christ Jesus.',p:'My God, supply every need of {n} according to thy riches in glory by Christ Jesus.'},
+{c:'provision',r:'Matthew 7:7',t:'Ask, and it shall be given you; seek, and ye shall find; knock, and it shall be opened unto you:',p:'Lord, I am asking, seeking and knocking for {n}. Let it be given, let it be found, let the door be opened.'},
+{c:'provision',r:'Psalm 37:4–5',t:'Delight thyself also in the LORD; and he shall give thee the desires of thine heart. Commit thy way unto the LORD; trust also in him; and he shall bring it to pass.',p:'LORD, I commit {n} unto thee and trust in thee. Bring it to pass according to thy will.'},
+{c:'guidance',r:'James 1:5',t:'If any of you lack wisdom, let him ask of God, that giveth to all men liberally, and upbraideth not; and it shall be given him.',p:'God who giveth liberally, I ask for wisdom concerning {n}. Give it freely, as thou hast promised.'},
+{c:'guidance',r:'Proverbs 3:5–6',t:'Trust in the LORD with all thine heart; and lean not unto thine own understanding. In all thy ways acknowledge him, and he shall direct thy paths.',p:'LORD, I trust thee with all my heart about {n}. I lean not on my own understanding; direct the paths.'},
+{c:'guidance',r:'Colossians 1:9–11 (part)',t:'…that ye might be filled with the knowledge of his will in all wisdom and spiritual understanding; That ye might walk worthy of the Lord unto all pleasing, being fruitful in every good work, and increasing in the knowledge of God; Strengthened with all might, according to his glorious power, unto all patience and longsuffering with joyfulness;',p:'Lord, fill {n} with the knowledge of thy will in all wisdom. Let them walk worthy, fruitful and strengthened with all might.'},
+{c:'peace',r:'Philippians 4:6–7',t:'Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God. And the peace of God, which passeth all understanding, shall keep your hearts and minds through Christ Jesus.',p:'Father, with thanksgiving I make {n} known unto thee. Let thy peace, which passeth all understanding, keep hearts and minds.'},
+{c:'peace',r:'Isaiah 26:3',t:'Thou wilt keep him in perfect peace, whose mind is stayed on thee: because he trusteth in thee.',p:'Lord, keep {n} in perfect peace; stay their mind on thee, for they trust in thee.'},
+{c:'peace',r:'John 14:27',t:'Peace I leave with you, my peace I give unto you: not as the world giveth, give I unto you. Let not your heart be troubled, neither let it be afraid.',p:'Lord Jesus, give {n} thy peace, not as the world giveth. Let not their heart be troubled or afraid.'},
+{c:'peace',r:'Romans 15:13',t:'Now the God of hope fill you with all joy and peace in believing, that ye may abound in hope, through the power of the Holy Ghost.',p:'God of hope, fill {n} with all joy and peace in believing, that they may abound in hope by the Holy Ghost.'},
+{c:'strength',r:'Isaiah 40:31',t:'But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles; they shall run, and not be weary; and they shall walk, and not faint.',p:'LORD, as {n} waits on thee, renew their strength. Let them run and not be weary, walk and not faint.'},
+{c:'strength',r:'Ephesians 3:16–19',t:'That he would grant you, according to the riches of his glory, to be strengthened with might by his Spirit in the inner man; That Christ may dwell in your hearts by faith; that ye, being rooted and grounded in love, May be able to comprehend with all saints what is the breadth, and length, and depth, and height; And to know the love of Christ, which passeth knowledge, that ye might be filled with all the fulness of God.',p:'Father, strengthen {n} with might by thy Spirit in the inner man. Root and ground them in love, and fill them with all thy fulness.'},
+{c:'comfort',r:'Psalm 34:18',t:'The LORD is nigh unto them that are of a broken heart; and saveth such as be of a contrite spirit.',p:'LORD, be nigh unto {n} in their broken heart, and save and comfort them.'},
+{c:'comfort',r:'Matthew 5:4',t:'Blessed are they that mourn: for they shall be comforted.',p:'Lord, as {n} mourns, let thy promise stand: comfort them.'},
+{c:'comfort',r:'2 Corinthians 1:3–4',t:'Blessed be God, even the Father of our Lord Jesus Christ, the Father of mercies, and the God of all comfort; Who comforteth us in all our tribulation, that we may be able to comfort them which are in any trouble, by the comfort wherewith we ourselves are comforted of God.',p:'Father of mercies and God of all comfort, comfort {n} in all their tribulation.'},
+{c:'family',r:'Joshua 24:15 (part)',t:'…but as for me and my house, we will serve the LORD.',p:'LORD, as for me and my house, we will serve thee. Draw {n} close to thee.'},
+{c:'family',r:'Psalm 127:1',t:'Except the LORD build the house, they labour in vain that build it: except the LORD keep the city, the watchman waketh but in vain.',p:'LORD, build and keep {n}, for except thou build the house we labour in vain.'},
+{c:'family',r:'Philippians 1:9–11',t:'And this I pray, that your love may abound yet more and more in knowledge and in all judgment; That ye may approve things that are excellent; that ye may be sincere and without offence till the day of Christ; Being filled with the fruits of righteousness, which are by Jesus Christ, unto the glory and praise of God.',p:'Lord, let love abound more and more in {n}, in knowledge and judgment, filled with the fruits of righteousness.'},
+{c:'forgiveness',r:'Psalm 51:10–12',t:'Create in me a clean heart, O God; and renew a right spirit within me. Cast me not away from thy presence; and take not thy holy spirit from me. Restore unto me the joy of thy salvation; and uphold me with thy free spirit.',p:'O God, create a clean heart and renew a right spirit concerning {n}. Restore the joy of thy salvation.'},
+{c:'forgiveness',r:'1 John 1:9',t:'If we confess our sins, he is faithful and just to forgive us our sins, and to cleanse us from all unrighteousness.',p:'Lord, thou art faithful and just to forgive. I confess before thee concerning {n}; cleanse from all unrighteousness.'},
+{c:'thanks',r:'1 Thessalonians 5:16–18',t:'Rejoice evermore. Pray without ceasing. In every thing give thanks: for this is the will of God in Christ Jesus concerning you.',p:'Father, I rejoice and give thanks for {n}. Keep me praying without ceasing.'},
+{c:'thanks',r:'Psalm 100:4',t:'Enter into his gates with thanksgiving, and into his courts with praise: be thankful unto him, and bless his name.',p:'LORD, I enter thy gates with thanksgiving for {n}, and bless thy name.'},
+{c:'leaders',r:'1 Timothy 2:1–2',t:'I exhort therefore, that, first of all, supplications, prayers, intercessions, and giving of thanks, be made for all men; For kings, and for all that are in authority; that we may lead a quiet and peaceable life in all godliness and honesty.',p:'Father, I lift up {n} and all in authority, that we may lead a quiet and peaceable life in godliness and honesty.'},
+{c:'leaders',r:'Matthew 9:38',t:'Pray ye therefore the Lord of the harvest, that he will send forth labourers into his harvest.',p:'Lord of the harvest, send forth labourers concerning {n}.'}
+];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid8=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const ago=t=>{if(!t)return'not yet';const s=(Date.now()-t)/1e3;if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';const d=Math.floor(s/86400);return d===1?'yesterday':d+' days ago'};
+const fmt=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const fmtD=t=>new Date(t).toLocaleDateString([], {year:'numeric',month:'long',day:'numeric'});
+const LS='prayerjournal.v1';
+let items=[],mode='local',col=null,migrated=false,catFilter='all',search='',sort='recent',openId=null;
+function loadLocal(){try{items=JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){items=[]}}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(items))}catch(e){}}
+const qs={};
+function persist(it){
+  saveLocal();
+  if(mode!=='db')return;
+  const body=JSON.parse(JSON.stringify(it));delete body.id;
+  qs[it.id]=(qs[it.id]||Promise.resolve()).then(()=>col.doc(it.id).set(body)).catch(e=>toast('Could not save ('+((e&&e.code)||'error')+')'));
+}
+function drop(id){
+  items=items.filter(x=>x.id!==id);saveLocal();
+  if(mode==='db')qs[id]=(qs[id]||Promise.resolve()).then(()=>col.doc(id).delete()).catch(()=>toast('Could not delete'));
+}
+const get=id=>items.find(x=>x.id===id);
+function tally(n){
+  const show=Math.min(n,20);let x=2,out='';
+  for(let i=0;i<show;i++){const g=i%5;
+    if(g<4){out+=`<line x1="${x}" y1="3" x2="${x}" y2="23"/>`;x+=6}
+    else{out+=`<line x1="${x-25}" y1="20" x2="${x+1}" y2="6"/>`;x+=8}}
+  const w=Math.max(x,4);
+  return `<svg viewBox="0 0 ${w} 26" width="${w}" aria-hidden="true" stroke="var(--gold)" stroke-width="2.4" stroke-linecap="round">${out}</svg>`;
+}
+function pick(c,seed){const l=V.filter(v=>v.c===c);const pool=l.length?l:V.filter(v=>v.c==='general');return pool[seed%pool.length]}
+function prayFor(v,name){return esc(v.p).replace(/\{n\}/g,'<b>'+esc(name)+'</b>')}
+function stats(){
+  const act=items.filter(i=>!i.answered);
+  $('#sAct').textContent=act.length;
+  $('#sTot').textContent=items.reduce((a,i)=>a+(i.count||0),0);
+  $('#sAns').textContent=items.filter(i=>i.answered).length;
+  const days=new Set();items.forEach(i=>(i.log||[]).forEach(t=>days.add(dayKey(t))));
+  let d=new Date(),s=0;if(!days.has(dayKey(d)))d.setDate(d.getDate()-1);
+  while(days.has(dayKey(d))){s++;d.setDate(d.getDate()-1)}
+  $('#sStr').textContent=s;
+}
+function daily(){
+  const n=Math.floor((Date.now()-new Date(new Date().getFullYear(),0,0))/864e5);const v=V[n%V.length];
+  $('#daily').innerHTML=`<small>Today’s scripture · ${esc(v.r)} (KJV)</small><blockquote>${esc(v.t)}</blockquote>`;
+}
+function route(){return ['praying','answered','scripture'].includes(location.hash.slice(1))?location.hash.slice(1):'praying'}
+function render(){
+  stats();const r=route();
+  document.querySelectorAll('.tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+r)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  $('#add').style.display=r==='scripture'?'none':'';
+  if(r==='scripture')return renderScripture();
+  const ans=r==='answered';
+  let list=items.filter(i=>!!i.answered===ans);
+  if(search){const s=search.toLowerCase();list=list.filter(i=>(i.name+' '+(i.note||'')+' '+(CATS[i.cat]||'')).toLowerCase().includes(s))}
+  list.sort(ans?(a,b)=>(b.ansAt||0)-(a.ansAt||0):sort==='name'?(a,b)=>a.name.localeCompare(b.name):sort==='least'?(a,b)=>(a.last||0)-(b.last||0):(a,b)=>(b.last||b.created)-(a.last||a.created));
+  const bar=`<div class="bar"><input id="q" type="search" placeholder="Search ${ans?'answered prayers':'your prayers'}" value="${esc(search)}" aria-label="Search">${ans?'':`<select id="sort" aria-label="Sort"><option value="recent">Recent</option><option value="least">Needs prayer</option><option value="name">A–Z</option></select>`}</div>`;
+  let body;
+  if(!items.filter(i=>!!i.answered===ans).length){
+    body=ans?`<div class="empty"><h2>Answers will gather here</h2><p>When God answers a prayer, open it and tap “Mark answered” to record how.</p></div>`
+            :`<div class="empty"><h2>Who are you praying for?</h2><p>Add a person, a need or a situation. Each time you pray, tap “I prayed” and your journal keeps count.</p></div>`;
+  }else if(!list.length)body=`<div class="empty"><p>Nothing matches that search.</p></div>`;
+  else body=list.map(i=>{
+    const today=i.last&&dayKey(i.last)===dayKey(Date.now());
+    return `<article class="card" data-id="${esc(i.id)}">
+      <h3 data-open="${esc(i.id)}">${esc(i.name)}</h3>
+      ${ans?`<span class="ans" style="grid-row:1/span 2;grid-column:2">Answered</span>`:`<button class="pray${today?' done':''}" data-pray="${esc(i.id)}" type="button">${today?'Prayed ✓':'I prayed'}</button>`}
+      <div class="meta"><span class="chip">${esc(CATS[i.cat]||'General')}</span> · ${ans?'answered '+esc(fmtD(i.ansAt)):'last prayed '+esc(ago(i.last))}</div>
+      ${ans&&i.ansNote?`<p class="note">${esc(i.ansNote)}</p>`:i.note?`<p class="note">${esc(i.note)}</p>`:''}
+      <div class="tally">${tally(i.count||0)}<b>${i.count||0}</b><span class="lbl">time${i.count===1?'':'s'} prayed</span></div>
+    </article>`}).join('');
+  $('#view').innerHTML=bar+body;
+  const sel=$('#sort');if(sel)sel.value=sort;
+}
+function renderScripture(){
+  const cats=['all',...Object.keys(CATS)];
+  const list=V.filter(v=>catFilter==='all'||v.c===catFilter);
+  $('#view').innerHTML=`<div class="chips" role="group" aria-label="Topics">${cats.map(c=>`<button type="button" data-cat="${c}" aria-pressed="${c===catFilter}">${c==='all'?'All':esc(CATS[c])}</button>`).join('')}</div>`+
+   list.map((v,k)=>`<div class="sc"><div class="ref">${esc(v.r)} · ${esc(CATS[v.c])}</div><blockquote>${esc(v.t)}</blockquote><div class="pr"><span class="lbl">Pray it</span><br>${prayFor(v,'___')}</div><div class="row"><button class="ghost" type="button" data-copy="${V.indexOf(v)}">Copy verse</button></div></div>`).join('')+
+   `<p class="status">Scripture from the King James Version (public domain).</p>`;
+}
+function logPrayer(id){
+  const it=get(id);if(!it)return;
+  const now=Date.now();it.count=(it.count||0)+1;it.log=[now,...(it.log||[])].slice(0,300);it.last=now;
+  persist(it);render();if(openId===id)openDetail(id);
+  toast('Prayer logged for '+it.name,()=>{const x=get(id);if(!x)return;x.count=Math.max(0,(x.count||1)-1);x.log=(x.log||[]).slice(1);x.last=x.log[0]||null;persist(x);render();if(openId===id)openDetail(id)});
+}
+function sheet(html){$('#sheet').innerHTML=html;$('#scrim').classList.add('on');document.body.style.overflow='hidden';const f=$('#sheet').querySelector('input,button');if(f)f.focus()}
+function close(){$('#scrim').classList.remove('on');document.body.style.overflow='';openId=null}
+function editForm(id){
+  const it=id?get(id):{name:'',cat:'general',note:''};
+  sheet(`<h2>${id?'Edit prayer':'New prayer'}</h2>
+  <form id="f">
+   <label class="field">Who or what are you praying for?<input id="fn" required maxlength="80" value="${esc(it.name)}" placeholder="e.g. Mom, my job search, our church"></label>
+   <label class="field">Topic<select id="fc">${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${k===it.cat?' selected':''}>${esc(v)}</option>`).join('')}</select></label>
+   <label class="field">Details (optional)<textarea id="fd" maxlength="2000" placeholder="What are you asking God for?">${esc(it.note||'')}</textarea></label>
+   <div class="row"><button type="submit" class="pray" style="grid-row:auto">${id?'Save':'Add prayer'}</button><button type="button" class="ghost" data-close>Cancel</button></div>
+  </form>`);
+  $('#f').addEventListener('submit',e=>{e.preventDefault();
+    const name=$('#fn').value.trim();if(!name)return;
+    if(id){Object.assign(it,{name,cat:$('#fc').value,note:$('#fd').value.trim()});persist(it);openDetail(id)}
+    else{const n={id:uid8(),name,cat:$('#fc').value,note:$('#fd').value.trim(),count:0,log:[],last:null,created:Date.now(),answered:false};items.push(n);persist(n);openDetail(n.id)}
+    render();});
+}
+function openDetail(id){
+  const it=get(id);if(!it)return close();openId=id;
+  const seed=(it.count||0)+id.length;const vs=[pick(it.cat,seed),pick(it.cat,seed+1)].filter((v,k,a)=>a.indexOf(v)===k);
+  sheet(`<span class="chip">${esc(CATS[it.cat]||'General')}</span>
+  <h2 style="margin-top:8px">${esc(it.name)}</h2>
+  ${it.note?`<p>${esc(it.note)}</p>`:''}
+  ${it.answered?`<div class="testi"><b class="ans">Answered ${esc(fmtD(it.ansAt))}</b>${it.ansNote?`<p style="margin:6px 0 0">${esc(it.ansNote)}</p>`:''}</div>`:''}
+  <div class="big"><b>${it.count||0}</b><span class="lbl">time${it.count===1?'':'s'} prayed · since ${esc(fmtD(it.created))}</span></div>
+  <div class="tally">${tally(it.count||0)}</div>
+  <div class="row">${it.answered?'':`<button class="pray" style="grid-row:auto" data-pray="${esc(id)}" type="button">I prayed</button>`}
+   <button class="ghost" type="button" data-edit="${esc(id)}">Edit</button>
+   ${it.answered?`<button class="ghost" type="button" data-reopen="${esc(id)}">Keep praying</button>`:`<button class="ghost" type="button" data-answer="${esc(id)}">Mark answered</button>`}</div>
+  <h3 style="font-size:24px;margin:22px 0 6px">Pray the Scriptures</h3>
+  ${vs.map(v=>`<div class="sc"><div class="ref">${esc(v.r)} (KJV)</div><blockquote>${esc(v.t)}</blockquote><div class="pr">${prayFor(v,it.name)}</div></div>`).join('')}
+  ${(it.log||[]).length?`<h3 style="font-size:22px;margin:18px 0 4px">Recent prayers</h3><ul class="log">${it.log.slice(0,12).map(t=>`<li>${esc(fmt(t))}</li>`).join('')}</ul>`:''}
+  <div class="row" style="margin-top:18px"><button class="ghost" data-close type="button">Close</button><button class="danger" type="button" data-del="${esc(id)}">Delete</button></div>`);
+}
+function answerForm(id){
+  const it=get(id);
+  sheet(`<h2>Praise God!</h2><p>How was “${esc(it.name)}” answered?</p>
+  <form id="af"><label class="field">How it was answered<textarea id="an" maxlength="2000" placeholder="Write the testimony so you remember it"></textarea></label>
+  <label class="field">Date<input id="ad" type="date" value="${new Date().toISOString().slice(0,10)}"></label>
+  <div class="row"><button class="pray" style="grid-row:auto" type="submit">Mark answered</button><button class="ghost" type="button" data-back="${esc(id)}">Cancel</button></div></form>`);
+  $('#af').addEventListener('submit',e=>{e.preventDefault();const d=$('#ad').value;
+    it.answered=true;it.ansNote=$('#an').value.trim();it.ansAt=d?new Date(d+'T12:00').getTime():Date.now();persist(it);render();openDetail(id);});
+}
+function confirmDel(id){
+  const it=get(id);
+  sheet(`<h2>Delete this prayer?</h2><p>“${esc(it.name)}” and its ${it.count||0} logged prayers will be removed.</p>
+  <div class="row"><button class="danger" type="button" data-really="${esc(id)}">Delete</button><button class="ghost" type="button" data-back="${esc(id)}">Cancel</button></div>`);
+}
+let tT,undoFn;
+function toast(msg,undo){$('#tMsg').textContent=msg;undoFn=undo;$('#tUndo').style.display=undo?'':'none';$('#toast').classList.add('on');clearTimeout(tT);tT=setTimeout(()=>$('#toast').classList.remove('on'),5000)}
+$('#tUndo').addEventListener('click',()=>{if(undoFn)undoFn();undoFn=null;$('#toast').classList.remove('on')});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-pray],[data-open],[data-edit],[data-answer],[data-reopen],[data-del],[data-really],[data-back],[data-close],[data-cat],[data-copy]');
+  if(!b)return;const d=b.dataset;
+  if(d.pray)logPrayer(d.pray);
+  else if(d.open)openDetail(d.open);
+  else if(d.edit)editForm(d.edit);
+  else if(d.answer)answerForm(d.answer);
+  else if(d.reopen){const it=get(d.reopen);it.answered=false;persist(it);render();openDetail(it.id)}
+  else if(d.del)confirmDel(d.del);
+  else if(d.really){const it=get(d.really);drop(d.really);close();render();toast('Deleted '+it.name,()=>{items.push(it);persist(it);render()})}
+  else if(d.back)openDetail(d.back);
+  else if('close' in d)close();
+  else if(d.cat){catFilter=d.cat;renderScripture()}
+  else if(d.copy){const v=V[+d.copy];copy(`${v.t} — ${v.r} (KJV)`)}
+});
+document.addEventListener('click',e=>{const c=e.target.closest('.card');if(c&&!e.target.closest('button'))openDetail(c.dataset.id)});
+$('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#scrim').classList.contains('on'))close()});
+document.addEventListener('input',e=>{if(e.target.id==='q'){search=e.target.value;const p=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(p,p)}});
+document.addEventListener('change',e=>{if(e.target.id==='sort'){sort=e.target.value;render()}});
+$('#add').addEventListener('click',()=>editForm(null));
+window.addEventListener('hashchange',render);
+async function copy(t){if(window.Android){Android.copy(t);return toast('Copied')}try{await navigator.clipboard.writeText(t);toast('Copied')}catch(e){toast('Copy not allowed here')}}
+$('#copyBk').addEventListener('click',()=>copy(JSON.stringify(items)));
+$('#restore').addEventListener('click',()=>{
+  let data;try{data=JSON.parse($('#bkIn').value)}catch(e){return toast('That backup could not be read')}
+  if(!Array.isArray(data))return toast('That backup could not be read');
+  let n=0;for(const r of data){if(!r||typeof r.name!=='string')continue;
+    const it={id:typeof r.id==='string'&&/^[\w-]{1,60}$/.test(r.id)?r.id:uid8(),name:r.name.slice(0,80),cat:CATS[r.cat]?r.cat:'general',note:String(r.note||'').slice(0,2000),count:+r.count||0,log:Array.isArray(r.log)?r.log.filter(Number.isFinite).slice(0,300):[],last:+r.last||null,created:+r.created||Date.now(),answered:!!r.answered,ansNote:String(r.ansNote||'').slice(0,2000),ansAt:+r.ansAt||null};
+    items=items.filter(x=>x.id!==it.id);items.push(it);persist(it);n++}
+  $('#bkIn').value='';render();toast('Restored '+n+' prayer'+(n===1?'':'s'));
+});
+if(window.Android){$('#shareBk').hidden=false;$('#shareBk').addEventListener('click',()=>Android.share(JSON.stringify(items)))}
+window.appBack=()=>{if($('#scrim').classList.contains('on')){close();return true}return false};
+const setStatus=t=>{$('#status').textContent=t};
+loadLocal();daily();render();
+(async()=>{
+  try{
+    if(!(window.claude&&claude.use))throw 0;
+    const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+    const id=db&&user?await user.id():null;
+    if(!id)throw 0;
+    col=db.collection('data/users/'+id);
+    const timer=setTimeout(()=>setStatus('Still connecting — showing the copy saved on this device.'),10000);
+    col.onSnapshot(s=>{
+      if(!s.metadata.fromCache){clearTimeout(timer);setStatus('Synced privately to your Claude account · only you can see it.')}
+      if(!migrated&&!s.metadata.fromCache){migrated=true;
+        if(s.empty&&items.length){mode='db';items.forEach(persist);return render()}}
+      mode='db';items=s.docs.map(d=>Object.assign({id:d.id},d.data()));saveLocal();render();
+      if(openId&&$('#scrim').classList.contains('on')&&!$('#f')&&!$('#af')&&!$('[data-really]'))openDetail(openId);
+    },()=>{clearTimeout(timer);mode='local';setStatus('Sync unavailable — saving on this device only.')});
+  }catch(e){setStatus('Saved on this phone. Use Backup now and then to keep a safe copy.')}
+})();
+}
+</script>
+</body>
+</html>
