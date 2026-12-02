@@ -4,20 +4,45 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 public class MainActivity extends Activity {
+    private static final int REQ_SAVE = 1;
+    private static final int REQ_OPEN = 2;
+
     private WebView web;
+    private SharedPreferences prefs;
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService net = Executors.newSingleThreadExecutor();
+    private String pendingBackup;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        prefs = getSharedPreferences("pj", MODE_PRIVATE);
         web = new WebView(this);
         setContentView(web);
 
@@ -52,11 +77,90 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        web.evaluateJavascript("window.appBack ? window.appBack() : false", result -> {
-            if ("true".equals(result)) return;
-            if (web.canGoBack()) web.goBack();
-            else finish();
+        web.evaluateJavascript("window.appBack ? window.appBack() : false", new android.webkit.ValueCallback<String>() {
+            @Override public void onReceiveValue(String result) {
+                if ("true".equals(result)) return;
+                if (web.canGoBack()) web.goBack();
+                else finish();
+            }
         });
+    }
+
+    /** Sends an event to the page: window.onNative(type, payload). */
+    private void emit(final String type, final JSONObject payload) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                web.evaluateJavascript("window.onNative&&window.onNative(" + JSONObject.quote(type) + "," + payload.toString() + ")", null);
+            }
+        });
+    }
+
+    private JSONObject obj(Object... kv) {
+        JSONObject o = new JSONObject();
+        try { for (int i = 0; i + 1 < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (Exception ignored) { }
+        return o;
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) { }
+        return "backup file";
+    }
+
+    private void writeTo(Uri uri, String text) throws Exception {
+        OutputStream os;
+        try { os = getContentResolver().openOutputStream(uri, "wt"); }
+        catch (Exception e) { os = getContentResolver().openOutputStream(uri, "w"); }
+        if (os == null) throw new Exception("Could not open the backup file");
+        try { os.write(text.getBytes(StandardCharsets.UTF_8)); } finally { os.close(); }
+    }
+
+    private String readFrom(Uri uri) throws Exception {
+        InputStream is = getContentResolver().openInputStream(uri);
+        if (is == null) throw new Exception("Could not open the file");
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        try { while ((n = is.read(buf)) > 0) bo.write(buf, 0, n); } finally { is.close(); }
+        return new String(bo.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null) {
+            emit(req == REQ_SAVE ? "backupSaved" : "restoreFile", obj("ok", false, "cancelled", true));
+            return;
+        }
+        final Uri uri = data.getData();
+        if (req == REQ_SAVE) {
+            try {
+                getContentResolver().takePersistableUriPermission(uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } catch (Exception ignored) { }
+            final String text = pendingBackup == null ? "" : pendingBackup;
+            io.execute(new Runnable() {
+                @Override public void run() {
+                    try {
+                        writeTo(uri, text);
+                        String name = displayName(uri);
+                        prefs.edit().putString("backupUri", uri.toString()).putString("backupName", name)
+                                .putLong("backupAt", System.currentTimeMillis()).apply();
+                        emit("backupSaved", obj("ok", true, "name", name, "at", System.currentTimeMillis()));
+                    } catch (Exception e) {
+                        emit("backupSaved", obj("ok", false, "error", String.valueOf(e.getMessage())));
+                    }
+                }
+            });
+        } else if (req == REQ_OPEN) {
+            io.execute(new Runnable() {
+                @Override public void run() {
+                    try { emit("restoreFile", obj("ok", true, "text", readFrom(uri))); }
+                    catch (Exception e) { emit("restoreFile", obj("ok", false, "error", String.valueOf(e.getMessage()))); }
+                }
+            });
+        }
     }
 
     private class Bridge {
@@ -68,11 +172,147 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void share(String text) {
-            Intent i = new Intent(Intent.ACTION_SEND);
+            final Intent i = new Intent(Intent.ACTION_SEND);
             i.setType("text/plain");
-            i.putExtra(Intent.EXTRA_SUBJECT, "Prayer Journal backup");
+            i.putExtra(Intent.EXTRA_SUBJECT, "Prayer Journal");
             i.putExtra(Intent.EXTRA_TEXT, text);
-            runOnUiThread(() -> startActivity(Intent.createChooser(i, "Save or send backup")));
+            runOnUiThread(new Runnable() {
+                @Override public void run() { startActivity(Intent.createChooser(i, "Share")); }
+            });
+        }
+
+        /** Opens the system file picker (Google Drive is offered there) to choose where backups are kept. */
+        @JavascriptInterface
+        public void chooseBackupFile(String json) {
+            pendingBackup = json;
+            final Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/json");
+            i.putExtra(Intent.EXTRA_TITLE, "PrayerJournal-backup.json");
+            runOnUiThread(new Runnable() {
+                @Override public void run() { startActivityForResult(i, REQ_SAVE); }
+            });
+        }
+
+        @JavascriptInterface
+        public String backupInfo() {
+            String uri = prefs.getString("backupUri", null);
+            if (uri == null) return "{}";
+            return obj("name", prefs.getString("backupName", "backup file"), "at", prefs.getLong("backupAt", 0)).toString();
+        }
+
+        /** Overwrites the chosen backup file with the latest data. */
+        @JavascriptInterface
+        public void autoBackup(final String json) {
+            final String u = prefs.getString("backupUri", null);
+            if (u == null) return;
+            io.execute(new Runnable() {
+                @Override public void run() {
+                    try {
+                        writeTo(Uri.parse(u), json);
+                        long now = System.currentTimeMillis();
+                        prefs.edit().putLong("backupAt", now).apply();
+                        emit("autoBackup", obj("ok", true, "at", now));
+                    } catch (Exception e) {
+                        emit("autoBackup", obj("ok", false, "error", String.valueOf(e.getMessage())));
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopAutoBackup() {
+            String u = prefs.getString("backupUri", null);
+            if (u != null) {
+                try {
+                    getContentResolver().releasePersistableUriPermission(Uri.parse(u),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (Exception ignored) { }
+            }
+            prefs.edit().remove("backupUri").remove("backupName").remove("backupAt").apply();
+        }
+
+        @JavascriptInterface
+        public void openBackupFile() {
+            final Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            runOnUiThread(new Runnable() {
+                @Override public void run() { startActivityForResult(i, REQ_OPEN); }
+            });
+        }
+
+        @JavascriptInterface
+        public void setApiKey(String key) {
+            prefs.edit().putString("apiKey", key == null ? "" : key.trim()).apply();
+        }
+
+        @JavascriptInterface
+        public boolean hasApiKey() {
+            return prefs.getString("apiKey", "").length() > 0;
+        }
+
+        /** Calls the Claude API. Result arrives as onNative('claude', {ok, text | error}). */
+        @JavascriptInterface
+        public void askClaude(final String model, final String system, final String prompt) {
+            final String key = prefs.getString("apiKey", "");
+            net.execute(new Runnable() {
+                @Override public void run() {
+                    HttpURLConnection c = null;
+                    try {
+                        if (key.isEmpty()) throw new Exception("Add your Claude API key in More first.");
+                        JSONObject body = new JSONObject();
+                        body.put("model", model);
+                        body.put("max_tokens", 1500);
+                        body.put("system", system);
+                        JSONArray msgs = new JSONArray();
+                        msgs.put(new JSONObject().put("role", "user").put("content", prompt));
+                        body.put("messages", msgs);
+
+                        c = (HttpURLConnection) new URL("https://api.anthropic.com/v1/messages").openConnection();
+                        c.setRequestMethod("POST");
+                        c.setConnectTimeout(20000);
+                        c.setReadTimeout(90000);
+                        c.setDoOutput(true);
+                        c.setRequestProperty("content-type", "application/json");
+                        c.setRequestProperty("x-api-key", key);
+                        c.setRequestProperty("anthropic-version", "2023-06-01");
+                        try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+
+                        int code = c.getResponseCode();
+                        InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                        StringBuilder sb = new StringBuilder();
+                        if (is != null) {
+                            try (BufferedReader r = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                                String line;
+                                while ((line = r.readLine()) != null) sb.append(line).append('\n');
+                            }
+                        }
+                        JSONObject res = new JSONObject(sb.length() > 0 ? sb.toString() : "{}");
+                        if (code >= 400) {
+                            JSONObject err = res.optJSONObject("error");
+                            String msg = err != null ? err.optString("message", "") : "";
+                            if (code == 401) msg = "The API key was not accepted. Check it in More.";
+                            throw new Exception(msg.isEmpty() ? ("Claude API error " + code) : msg);
+                        }
+                        JSONArray content = res.optJSONArray("content");
+                        StringBuilder text = new StringBuilder();
+                        if (content != null) {
+                            for (int i = 0; i < content.length(); i++) {
+                                JSONObject part = content.optJSONObject(i);
+                                if (part != null && "text".equals(part.optString("type"))) text.append(part.optString("text"));
+                            }
+                        }
+                        emit("claude", obj("ok", true, "text", text.toString().trim()));
+                    } catch (java.net.UnknownHostException e) {
+                        emit("claude", obj("ok", false, "error", "No internet connection."));
+                    } catch (Exception e) {
+                        emit("claude", obj("ok", false, "error", String.valueOf(e.getMessage())));
+                    } finally {
+                        if (c != null) c.disconnect();
+                    }
+                }
+            });
         }
     }
 }
