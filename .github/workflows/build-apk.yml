@@ -24,6 +24,16 @@ jobs:
         run: gradle assembleRelease --no-daemon
       - name: Rename
         run: cp app/build/outputs/apk/release/app-release.apk PrayerJournal.apk
+      - name: Save APK to apk branch
+        run: |
+          mkdir /tmp/out && cp PrayerJournal.apk /tmp/out/
+          cd /tmp/out
+          git init -q -b apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add PrayerJournal.apk
+          git commit -qm "APK build ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk
       - uses: actions/upload-artifact@v4
         with:
           name: PrayerJournal-apk
