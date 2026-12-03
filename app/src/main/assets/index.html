@@ -373,7 +373,7 @@ function renderScripture(){
 function renderPrayers(){
   const list=saved.slice().sort((a,b)=>b.t-a.t);
   $('#view').innerHTML=(NATIVE?`<div class="big2"><button class="aib" type="button" data-act="ai" style="grid-column:1/-1">Write a new prayer<small>Claude writes one from Scripture for the requests you choose</small></button></div>`:'')+
-  (list.length?list.map(p=>`<details class="saved"><summary><span class="lbl">${esc(fmtD(p.t))}${p.kind==='thanks'?' · thanksgiving':''}</span><div class="who">${esc((p.names||[]).slice(0,4).join(', ')+((p.names||[]).length>4?` and ${(p.names||[]).length-4} more`:''))||'Prayer'}</div><span class="lbl">Tap to read</span></summary>
+  (list.length?list.map(p=>`<details class="saved"><summary><span class="lbl">${esc(fmtD(p.t))}${p.kind==='thanks'?' · thanksgiving':''}${p.theme?' · '+esc(p.theme):''}</span><div class="who">${esc((p.names||[]).slice(0,4).join(', ')+((p.names||[]).length>4?` and ${(p.names||[]).length-4} more`:''))||'Prayer'}</div><span class="lbl">Tap to read</span></summary>
     <div class="aiout">${esc(p.text)}</div>
     <div class="row">${p.kind!=='thanks'&&(p.ids||[]).length?`<button class="pray" type="button" data-act="sprayed" data-sid="${esc(p.id)}">I prayed this</button>`:''}<button class="ghost" type="button" data-act="scopy" data-sid="${esc(p.id)}">Copy</button>${NATIVE?`<button class="ghost" type="button" data-act="sshare" data-sid="${esc(p.id)}">Share</button>`:''}<button class="danger" type="button" data-act="sdel" data-sid="${esc(p.id)}">Delete</button></div></details>`).join('')
   :`<div class="empty"><h2>Your prayer book</h2><p>Prayers you write with Claude and save will be kept here to pray again.</p></div>`);
@@ -525,6 +525,7 @@ function aiSheet(kind,preIds){
   <div class="pick" id="pick">${names.map(g=>{const its=pool.filter(i=>grpName(i)===g);return `<div class="g"><input type="checkbox" data-pg="${esc(g)}" aria-label="All in ${esc(g)}"><span>${esc(g)}</span></div>${its.map(i=>`<label><input type="checkbox" name="pi" value="${esc(i.id)}" data-g="${esc(g)}"${sel.has(i.id)?' checked':''}><span>${esc(i.name)}</span><small>${kind==='thanks'?esc(fmtS(i.ansAt)):esc(ST[i.status]||'')}</small></label>`).join('')}`}).join('')}</div>
   <label class="field">Language<select id="ais"><option value="kjv">King James style (thee, thou)</option><option value="modern">Plain modern English</option></select></label>
   <label class="field">Length<select id="ail"><option value="short">Short (about 1 minute)</option><option value="medium">Medium (about 2 minutes)</option><option value="long">Long (about 4 minutes)</option></select></label>
+  <label class="field">Theme<select id="ait"><option value="auto">Surprise me — different every time</option>${LENSES.map(l=>`<option value="${esc(l[0])}">${esc(l[0][0].toUpperCase()+l[0].slice(1))}</option>`).join('')}</select></label>
   <label class="field">Anything to add? (optional)<input id="aix" maxlength="300" placeholder="e.g. I’m thankful for today; focus on trusting Jesus"></label>
   <div class="row"><button class="pray" type="button" data-act="aigo" id="aigo">Write my prayer</button><button class="ghost" type="button" data-close>Close</button></div>
   <div id="aiOut"></div>`);
@@ -547,6 +548,96 @@ function itemLine(i,thanks){
   s+=`; prayed ${i.count||0} times since ${fmtS(i.created)}`;
   return s;
 }
+/* ---------- variety for Claude prayers ---------- */
+// Each lens = [theme, where to draw Scripture from]. One is picked per prayer so prayers differ.
+const LENSES=[
+ ['Jesus the Good Shepherd','John 10, Psalm 23, Ezekiel 34, Luke 15, Isaiah 40:11'],
+ ['Jesus the Healer','Mark 1–5, Luke 7–8, Matthew 8–9, Isaiah 53, Psalm 103, Exodus 15:26'],
+ ['Jesus calms the storm','Mark 4, Matthew 14, Psalm 46, Psalm 107, Isaiah 43'],
+ ['the cross and the finished work of Christ','Isaiah 53, Romans 5, Colossians 1–2, Hebrews 9–10, 1 Peter 2'],
+ ['the resurrection and a living hope','John 11, John 20, 1 Corinthians 15, 1 Peter 1, Romans 6'],
+ ['Jesus our High Priest who intercedes for us','Hebrews 4, Hebrews 7, John 17, Romans 8, 1 John 2'],
+ ['the “I am” sayings of Jesus','John 6, 8, 10, 11, 14, 15'],
+ ['Gethsemane: not my will, but thine','Matthew 26, Luke 22, Hebrews 5, Psalm 40'],
+ ['the Lord’s Prayer, line by line','Matthew 6, Luke 11'],
+ ['a psalm of trust','Psalms 16, 27, 31, 34, 40, 62, 91, 121, 125, 139'],
+ ['a psalm of lament that turns to praise','Psalms 13, 22, 30, 42, 43, 77, 130'],
+ ['God’s faithfulness through the generations','Lamentations 3, Deuteronomy 7, Psalm 89, Psalm 100, Joshua 1, Joshua 23'],
+ ['the whole armor of God','Ephesians 6, 2 Corinthians 10, Isaiah 59, 1 Thessalonians 5'],
+ ['the apostle Paul’s prayers for the churches','Ephesians 1 and 3, Philippians 1, Colossians 1, 1 Thessalonians 3, 2 Thessalonians 1'],
+ ['the promises of Isaiah','Isaiah 26, 30, 40, 41, 43, 54, 55, 58, 61'],
+ ['waiting on the Lord','Psalm 37, Psalm 130, Isaiah 40, Lamentations 3, Habakkuk 2–3, James 5, Micah 7'],
+ ['Jesus welcomes the weary and the little ones','Matthew 11, Matthew 18–19, Mark 10, Isaiah 42:3'],
+ ['the Holy Ghost, the Comforter','John 14–16, Romans 8, Galatians 5, Acts 1–2, Ephesians 3'],
+ ['light shining in darkness','John 1, John 8, Psalm 18, Psalm 27, Psalm 119, Isaiah 9, Isaiah 60, 2 Corinthians 4'],
+ ['abiding in the true vine','John 15, Psalm 1, Jeremiah 17, 1 John 3–4, Colossians 2'],
+ ['faith like the heroes of Hebrews 11','Hebrews 11–12, Genesis 15 and 22, Daniel 3 and 6, 1 Samuel 17'],
+ ['praying like Daniel, Nehemiah, Hannah and Hezekiah','Daniel 9, Nehemiah 1, 1 Samuel 1–2, 2 Kings 19–20, Isaiah 38'],
+ ['the Beatitudes','Matthew 5, Luke 6'],
+ ['peace that passeth understanding','Philippians 4, John 14, John 16:33, Isaiah 26, Colossians 3, Numbers 6'],
+ ['the love of God that will not let go','Romans 8, 1 John 4, Jeremiah 31, Zephaniah 3, Ephesians 3, Psalm 136'],
+ ['wisdom for daily life','Proverbs 2, 3, 4, 16; James 1, 3; Colossians 3; Ecclesiastes 3'],
+ ['the names of God','Genesis 22:14, Exodus 15:26, Judges 6:24, Psalm 23, Jeremiah 23:6, Ezekiel 48:35, Isaiah 9:6'],
+ ['Jesus feeds the multitude: enough for every need','John 6, Matthew 14–15, Philippians 4, 2 Corinthians 9, 1 Kings 17, Psalm 34'],
+ ['seeking first the kingdom','Matthew 6, Matthew 13, Luke 12, Romans 14:17, Revelation 21–22'],
+ ['thanksgiving and praise','Psalms 34, 92, 100, 103, 107, 136, 145–150; 1 Thessalonians 5; Colossians 3'],
+ ['the God who sees and hears','Genesis 16, Exodus 3, 2 Chronicles 7, Psalm 34, Psalm 116, Isaiah 65:24, 1 John 5'],
+ ['strength in weakness','2 Corinthians 4 and 12, Isaiah 40, Nehemiah 8:10, Psalm 73, Philippians 4:13'],
+ ['the Lord our refuge and fortress','Psalms 18, 46, 61, 62, 91, 144; Proverbs 18:10; Nahum 1:7'],
+ ['the prodigal and the Father who runs to meet him','Luke 15, Luke 19, Hosea 11, Isaiah 55, Ezekiel 36'],
+ ['God working all things together for good','Romans 8, Genesis 50, Jeremiah 29, Esther 4, Philippians 1']
+];
+const KID_LENSES=[
+ ['Jesus loves the little children','Mark 10, Matthew 18–19'],['the Good Shepherd and the lost sheep','Luke 15, John 10, Psalm 23'],
+ ['Jesus calms the storm','Mark 4'],['David is brave because God is with him','1 Samuel 17, Psalm 23'],['God keeps his promises, like the rainbow','Genesis 9, Numbers 23:19'],
+ ['God shuts the lions’ mouths for Daniel','Daniel 6'],['Jesus feeds five thousand with one boy’s lunch','John 6'],['Jesus is the light of the world','John 8, Psalm 119:105'],
+ ['God made everything and cares for it all','Genesis 1, Matthew 6, Psalm 147'],['Zacchaeus: Jesus wants to be your friend','Luke 19'],
+ ['Jesus heals and helps','Mark 5, Luke 17'],['be kind and forgive like Jesus','Ephesians 4, Matthew 18, John 13'],['God is always with me','Joshua 1:9, Psalm 139, Matthew 28:20'],
+ ['thank you, God!','Psalm 100, Psalm 118, 1 Thessalonians 5'],['Joseph: God works it all for good','Genesis 37–50']
+];
+const SHAPES=[
+ 'ACTS: adoration, then confession, then thanksgiving, then supplication for each request',
+ 'begin with praise for who Jesus is, bring each request one at a time, then close with quiet trust',
+ 'pray through one main passage, letting each phrase of it lead into a request',
+ 'like a psalm: honest about what is hard, then turning to trust and praise',
+ 'one short paragraph per request, each anchored to a different verse from a different book',
+ 'follow the pattern of the Lord’s Prayer, weaving the requests into its lines',
+ 'begin with thanksgiving for past faithfulness and answered prayers, then ask with confidence',
+ 'start from a moment in the life of Jesus, then bring each request to him as the people in that story did',
+ 'short and personal, like speaking with a loving Father, with one verse at the heart of it',
+ 'build toward a closing blessing spoken over each person and need'
+];
+const KID_ADDR=['Dear Jesus','Dear God','Dear Heavenly Father','Hi God, it’s me','Thank you, Jesus','Dear Father God','Dear Lord'];
+const ADDRESS=['Heavenly Father','Lord Jesus','Abba, Father','Good Shepherd','Father of mercies','Almighty God','Lord God of Israel','Faithful Father','Prince of Peace','Lord of the harvest','God of all comfort','Gracious Lord','Father of lights','Holy Father','Lord, my rock and my redeemer','God of hope','Lord of hosts','Wonderful Counsellor','Merciful Saviour','Ever-present Lord'];
+const pickR=a=>a[Math.floor(Math.random()*a.length)];
+function pickFresh(list,key,keep){
+  const k=x=>Array.isArray(x)?x[0]:x;
+  const recent=jGet(key,[]);const fresh=list.filter(x=>!recent.includes(k(x)));
+  const c=pickR(fresh.length?fresh:list);
+  lsSet(key,JSON.stringify([k(c),...recent].slice(0,keep)));return c;
+}
+const recentRefs=()=>jGet('pj.recentRefs',[]);
+function rememberRefs(text){
+  const re=/\b((?:[1-3] )?(?:Song of Solomon|[A-Z][a-z]+)) (\d{1,3}):(\d{1,3})/g;let m;const found=[];
+  while((m=re.exec(text)))found.push(`${m[1]} ${m[2]}:${m[3]}`);
+  if(!found.length)return;
+  const all=[...new Set([...found,...recentRefs()])].slice(0,80);
+  lsSet('pj.recentRefs',JSON.stringify(all));
+}
+function varietyBlock(lensChoice,kids){
+  const lens=lensChoice&&lensChoice!=='auto'?(kids?KID_LENSES:LENSES).find(l=>l[0]===lensChoice)||pickFresh(kids?KID_LENSES:LENSES,kids?'pj.kidLens':'pj.lens',kids?6:12):pickFresh(kids?KID_LENSES:LENSES,kids?'pj.kidLens':'pj.lens',kids?6:12);
+  const shape=kids?null:pickFresh(SHAPES,'pj.shape',4);
+  const addr=kids?pickFresh(KID_ADDR,'pj.kidAddr',3):pickFresh(ADDRESS,'pj.addr',8);
+  const avoid=recentRefs().slice(0,kids?30:60);
+  const text=`
+THIS PRAYER'S THEME: ${lens[0]}. Draw most of the Scripture from around: ${lens[1]}. Explore beyond the best-known verse in those passages.
+${shape?`SHAPE: ${shape}.
+`:''}OPENING: begin with "${addr}".
+After that opening, avoid stock phrases and familiar lines from other prayers; make the wording fresh and specific to these requests.
+${avoid.length?`AVOID these references, which were used in recent prayers: ${avoid.join('; ')}.`:''}`;
+  return {lens:lens[0],text};
+}
+
 function aiGo(){
   if(ai.busy)return;
   const ids=[...document.querySelectorAll('#pick input[name=pi]:checked')].map(b=>b.value);
@@ -557,13 +648,15 @@ function aiGo(){
   ai.ids=list.map(i=>i.id);ai.names=list.map(i=>i.name);
   const thanks=ai.kind==='thanks';
   const words={short:'about 150 words',medium:'about 300 words',long:'about 550 words'}[len];
+  const vb=varietyBlock($('#ait').value,false);ai.lens=vb.lens;
   const system=`You write Christian prayers for a believer's personal prayer time, prayed to the Father in the name of Jesus Christ.
-Center the prayer on Jesus: his promises, his words in the Gospels, his cross and resurrection, and his ongoing intercession for his people.
-Quote Scripture only from the King James Version, word for word, with the reference in parentheses right after each quotation. Favor the words of Jesus where they fit. Never present a paraphrase as a quotation, and never invent a verse.
+Keep Jesus Christ at the heart of it. Every prayer you write should feel different from the last: different Scripture, different images, different wording.
+Quote Scripture only from the King James Version, word for word, with the reference in parentheses right after each quotation. Range across the whole Bible, Old and New Testament, and prefer less familiar verses over the most quoted ones. Never present a paraphrase as a quotation, and never invent a verse.
 ${thanks?'This is a prayer of thanksgiving and praise. Thank the Lord specifically for how each answered prayer was answered, and give him the glory.':'Pray for every request listed, by name. Take account of each one\'s current status and how it has changed over time: give thanks for progress, ask boldly where things are hard, and keep praying where it is waiting.'}
 Use only the details given; do not invent facts about anyone. Speak in the first person as the one praying.
 ${style==='kjv'?'Write in reverent King James style English (thee, thou, thy).':'Write in warm, plain modern English, keeping Scripture quotations in the KJV.'}
-Length: ${words}. Output only the prayer as plain text in short paragraphs: no title, no headings, no markdown, no lists. End with "In Jesus' name, Amen."`;
+Length: ${words}. Output only the prayer as plain text in short paragraphs: no title, no headings, no markdown, no lists. End with "In Jesus' name, Amen."
+${vb.text}`;
   const prompt=(thanks?'Prayers the Lord has answered:\n':'My current prayer requests:\n')+list.map(i=>itemLine(i,thanks)).join('\n')+(extra?`\n\nAlso: ${extra}`:'')+`\n\nToday is ${fmtD(Date.now())}. Please write the prayer.`;
   ai.busy=true;const b=$('#aigo');b.textContent='Writing…';b.disabled=true;
   $('#aiOut').innerHTML=`<p class="lbl">Claude is writing your prayer…</p>`;
@@ -572,14 +665,15 @@ Length: ${words}. Output only the prayer as plain text in short paragraphs: no t
 }
 function aiResult(p){
   if(ai.target==='family'){ai.busy=false;ai.target='';const o=$('#kidAi');const b=document.querySelector('[data-act=ftai]');if(b){b.disabled=false;b.textContent='Write another with Claude'}
-    if(o)o.innerHTML=p.ok?`<div class="aiout">${esc(p.text)}</div><p class="lbl">Written by Claude.</p>`:`<p class="red">Couldn’t write the prayer: ${esc(p.error)}</p>`;if(p.ok)haptic();return}
+    if(p.ok)rememberRefs(p.text);
+    if(o)o.innerHTML=p.ok?`<div class="aiout">${esc(p.text)}</div><p class="lbl">Theme: ${esc(ai.lens||'')} · written by Claude.</p>`:`<p class="red">Couldn’t write the prayer: ${esc(p.error)}</p>`;if(p.ok)haptic();return}
   ai.busy=false;const out=$('#aiOut');syncPick();const b=$('#aigo');if(b&&!b.disabled)b.textContent='Write another';
   if(!out)return;
   if(!p.ok){out.innerHTML=`<p class="red">Couldn’t write the prayer: ${esc(p.error)}</p>`;return}
-  ai.text=p.text;haptic();
+  ai.text=p.text;haptic();rememberRefs(p.text);
   out.innerHTML=`<div class="aiout">${esc(p.text)}</div>
   <div class="row">${ai.kind==='thanks'?'':`<button class="pray" type="button" data-act="aiprayed">I prayed this (${ai.ids.length})</button>`}<button class="ghost" type="button" data-act="aisave">Save to Prayers</button><button class="ghost" type="button" data-act="aicopy">Copy</button><button class="ghost" type="button" data-act="aishare">Share</button></div>
-  <p class="lbl">Written by Claude. Check quotations against your Bible.</p>`;
+  <p class="lbl">Theme: ${esc(ai.lens||'')} · written by Claude. Check quotations against your Bible.</p>`;
   out.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
@@ -595,7 +689,7 @@ function restoreData(text){
   const list=Array.isArray(data)?data:(data&&Array.isArray(data.items)?data.items:null);
   if(!list)return -1;
   if(data&&Array.isArray(data.groups))for(const g of data.groups)if(typeof g==='string'&&g&&!groups.includes(g))groups.push(g.slice(0,40));
-  if(data&&Array.isArray(data.prayers))for(const p of data.prayers)if(p&&typeof p.text==='string'&&!saved.some(x=>x.id===p.id))saved.push({id:String(p.id||uid8()).slice(0,40),t:+p.t||Date.now(),text:p.text.slice(0,20000),names:Array.isArray(p.names)?p.names.map(String).slice(0,60):[],ids:Array.isArray(p.ids)?p.ids.map(String).slice(0,60):[],kind:p.kind==='thanks'?'thanks':'pray'});
+  if(data&&Array.isArray(data.prayers))for(const p of data.prayers)if(p&&typeof p.text==='string'&&!saved.some(x=>x.id===p.id))saved.push({id:String(p.id||uid8()).slice(0,40),t:+p.t||Date.now(),text:p.text.slice(0,20000),names:Array.isArray(p.names)?p.names.map(String).slice(0,60):[],ids:Array.isArray(p.ids)?p.ids.map(String).slice(0,60):[],kind:p.kind==='thanks'?'thanks':'pray',theme:String(p.theme||'').slice(0,80)});
   if(data&&Array.isArray(data.family))for(const f of data.family)if(f&&typeof f.name==='string'&&f.name&&!family.some(x=>x.name===f.name))family.push({name:f.name.slice(0,40),kid:!!f.kid,age:String(f.age||'').slice(0,3)});
   saveFamily();
   let n=0;for(const r of list){if(!r||typeof r.name!=='string')continue;const it=cleanItem(r);
@@ -767,15 +861,18 @@ function ftAI(){
   const by=famMember(s.by);const kid=whole?family.some(f=>f.kid&&ft.present.includes(f.name)):!!(by&&by.kid);
   const ages=whole?family.filter(f=>f.kid&&ft.present.includes(f.name)&&f.age).map(f=>f.age):(by&&by.age?[by.age]:[]);
   const reader=whole?'the whole family together':s.by;
+  const vb=varietyBlock('auto',kid);
   const system=kid?`You write prayers for children to read aloud at family prayer time, prayed to God in the name of Jesus.
 Use simple words and short sentences that ${ages.length?'a child aged '+ages.join(' or ')+' can read':'a young child can read'}. Be warm, hopeful and concrete, about 70 to 120 words.
-Pray for each request by name, in the voice of the one praying ("Dear Jesus, ..."). Take account of how each request is going.
+Pray for each request by name, in the voice of the one praying. Take account of how each request is going. Make it different from other prayers: fresh words, a fresh picture from the Bible story.
 You may include one short, simple Bible verse quoted exactly from the King James Version, with its reference. Do not invent facts about anyone.
-Plain text only: no title, no markdown, no lists. End with "In Jesus' name, Amen."`
+Plain text only: no title, no markdown, no lists. End with "In Jesus' name, Amen."
+${vb.text}`
   :`You write short prayers for family prayer time, prayed to the Father in the name of Jesus Christ. About 120 words, warm and simple enough for children listening.
-Pray for each request by name, taking account of how it is going. Quote Scripture only from the King James Version, word for word, with the reference; never invent a verse or facts. Plain text only. End with "In Jesus' name, Amen."`;
+Pray for each request by name, taking account of how it is going. Quote Scripture only from the King James Version, word for word, with the reference; never invent a verse or facts. Plain text only. End with "In Jesus' name, Amen."
+${vb.text}`;
   const prompt=`This prayer will be read by ${reader}${!whole&&s.by!==s.target?`, who is praying for ${s.target}'s requests`:''}.\nRequests:\n`+reqs.map(i=>itemLine(i,false)).join('\n')+'\n\nPlease write the prayer.';
-  ai={ids:reqs.map(i=>i.id),kind:'pray',text:'',busy:true,names:reqs.map(i=>i.name),target:'family'};
+  ai={ids:reqs.map(i=>i.id),kind:'pray',text:'',busy:true,names:reqs.map(i=>i.name),target:'family',lens:vb.lens};
   const b=document.querySelector('[data-act=ftai]');if(b){b.disabled=true;b.textContent='Writing…'}
   $('#kidAi').innerHTML='<p class="lbl">Claude is writing…</p>';
   Android.askClaude(lsGet('pj.model','claude-sonnet-5-5'),system,prompt);
@@ -846,7 +943,7 @@ function act(a,b){
   case 'aigo':return aiGo();
   case 'aicopy':return copy(ai.text);
   case 'aishare':return Android.share(ai.text);
-  case 'aisave':saved.push({id:uid8(),t:Date.now(),text:ai.text,names:ai.names,ids:ai.ids,kind:ai.kind});saveSaved();b.disabled=true;b.textContent='Saved';return toast('Saved to Prayers');
+  case 'aisave':saved.push({id:uid8(),t:Date.now(),text:ai.text,names:ai.names,ids:ai.ids,kind:ai.kind,theme:ai.lens||''});saveSaved();b.disabled=true;b.textContent='Saved';return toast('Saved to Prayers');
   case 'aiprayed':ai.ids.forEach(id=>logPrayer(id,true));render();close();return toast('Logged a prayer for '+ai.ids.length+' request'+(ai.ids.length===1?'':'s'));
   case 'sprayed':{const p=sp(d.sid);const ids=(p.ids||[]).filter(get);ids.forEach(id=>logPrayer(id,true));render();return toast(ids.length?'Logged a prayer for '+ids.length+' request'+(ids.length===1?'':'s'):'Those requests are no longer in your list')}
   case 'scopy':return copy(sp(d.sid).text);
