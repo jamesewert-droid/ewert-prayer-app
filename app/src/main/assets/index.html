@@ -289,7 +289,7 @@ let items=jGet(LS,[]);if(!Array.isArray(items))items=[];
 let groups=jGet(GK,null);if(!Array.isArray(groups))groups=DEF_G.slice();
 let saved=jGet(SK,[]);if(!Array.isArray(saved))saved=[];
 const FK='prayerjournal.family',WHOLE='Whole family';
-let family=jGet(FK,null);if(!Array.isArray(family))family=[];
+let family=jGet(FK,null);if(!Array.isArray(family))family=[{name:'Cristina',kid:false,age:''},{name:'Sofia',kid:true,age:''},{name:'Olivia',kid:true,age:''},{name:'David',kid:true,age:''}];
 function saveFamily(){lsSet(FK,JSON.stringify(family));scheduleBackup()}
 const whoName=i=>i.who===WHOLE?'Whole family':family.some(f=>f.name===i.who)?i.who+'’s requests':'Not assigned';
 const whoChip=i=>i.who?`<span class="chip w">${esc(i.who===WHOLE?'Whole family':i.who+'’s')}</span> `:'';
@@ -1221,7 +1221,7 @@ function confessFlow(step,id,prefill,sid){
   if(step===4){
     const S=struggles();
     psheet(`<h2>Walk in the light</h2>${vCard('Proverbs 28:13')}
-   <form id="cf4"><label class="field">Anything to make right, or to do differently? (optional)<textarea id="cfturn" maxlength="2000" placeholder="e.g. Apologize to… / Avoid… / Ask someone to pray with me">${esc(cf.turn)}</textarea></label>
+   <form id="cf4"><label class="field">Anything to make right, or to do differently? (optional)<textarea id="cfturn" maxlength="2000" placeholder="e.g. Apologize to… / Avoid… / Ask Cristina to pray with me">${esc(cf.turn)}</textarea></label>
    ${cf.sid?`<p class="lbl">This is part of your struggle “${esc((pget(cf.sid)||{}).text||'')}”, which you’re already tracking.</p>`
      :`<label class="field">Track this as a struggle? (optional)<select id="cfs"><option value="">No</option>${S.map(s=>`<option value="${esc(s.id)}">Log it under “${esc(s.text)}”</option>`).join('')}<option value="__new">Start tracking it as a new struggle</option></select></label>`}
    <h3 class="sub">What should happen to this confession?</h3>
