@@ -135,6 +135,19 @@ details{margin:8px 0}summary{cursor:pointer;color:var(--plum2);font-weight:600;m
 .privlock{margin-top:18px}.privfacts{margin:10px 0 16px;padding-left:20px}.privfacts li{margin:4px 0}
 .privbar{display:flex;justify-content:space-between;align-items:center;margin:14px 0 0;padding:10px 14px;background:var(--hill);color:#fff;border-radius:12px}
 .privbar .ghost{color:#fff;border-color:rgba(255,255,255,.4)}
+.pname{font:700 24px/1.15 "Cormorant Garamond",serif;margin-bottom:2px}
+.pstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+.pstats div{background:var(--soft);border-radius:12px;padding:8px 10px}
+.pstats b{display:block;font:700 28px/1.1 "Cormorant Garamond",serif;color:var(--plum2)}
+.pstats span{font-size:13px;color:var(--mute);line-height:1.25;display:block}
+.pstats.sm b{font-size:22px}
+.strip{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:2px;margin:8px 0 4px}
+.strip i,.key{display:block;height:16px;border-radius:3px;background:var(--line)}
+.strip i.f,.key.f{background:var(--red)}.strip i.w,.key.w{background:var(--gold)}
+.key{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin:0 2px 0 6px}
+.plog{list-style:none;padding:0;margin:4px 0}
+.plog li{border-bottom:1px solid var(--line);padding:8px 0;font-size:15px}
+.plog li button{float:right;min-height:34px;padding:0 10px;font-size:13px}
 .vbadge{color:var(--ok);font-weight:600;font-size:14px;margin:4px 0 8px}
 .steps{background:var(--soft);color:var(--plum2);border-radius:12px;padding:12px 14px;margin:12px 0}
 .rate{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
@@ -1065,47 +1078,130 @@ function famEdit(k){
 // Decrypted entries live only in this variable while unlocked; never in localStorage, backups, search, family time or Claude.
 let priv=null,privMsg='',privT=null,cf=null;
 const PRIV_ASSURE=['1 John 1:9','Psalm 103:12','Isaiah 1:18','Micah 7:19','Romans 8:1','Psalm 32:5','Hebrews 8:12','Isaiah 43:25','Ephesians 1:7','Psalm 130:4'];
+const PRIV_STRENGTH=['1 Corinthians 10:13','James 4:7','Hebrews 4:15','Galatians 5:16','Romans 6:14','Psalm 119:11','2 Corinthians 12:9','Jude 1:24','Philippians 1:6','Lamentations 3:22-23'];
 const kjvRef=r=>{const p=parseRef(r);const t=p?kjvGet([p])[0]:null;return t?{label:p.label,text:t}:null};
 const vCard=r=>{const v=kjvRef(r);return v?`<div class="sc"><div class="ref">${esc(v.label)} (KJV)</div><blockquote>${esc(v.text)}</blockquote></div>`:''};
-function privTouch(){clearTimeout(privT);if(priv)privT=setTimeout(()=>{privLockNow();toast('Private prayer locked after 5 minutes')},5*60*1000)}
-function privSave(){if(!priv)return false;const ok=NATIVE&&Android.privSave(JSON.stringify(priv));if(!ok)toast('Could not save — unlock again');privTouch();return ok}
+const DAY=864e5;
+const nowLocal=()=>{const d=new Date(Date.now()-new Date().getTimezoneOffset()*6e4);return d.toISOString().slice(0,16)};
+const fromLocal=v=>{const t=v?new Date(v).getTime():NaN;return Number.isFinite(t)?Math.min(t,Date.now()):Date.now()};
+function privTouch(){clearTimeout(privT);if(priv)privT=setTimeout(()=>{privLockNow();toast('Locked after 5 minutes')},5*60*1000)}
+function privSave(){if(!priv)return false;const ok=NATIVE&&Android.privSave(JSON.stringify(priv));if(!ok&&NATIVE)toast('Could not save — unlock again');privTouch();return ok}
 function privLockNow(){
   priv=null;cf=null;clearTimeout(privT);
   if(NATIVE&&Android.privLock)Android.privLock();
   if(isOpen()&&$('#sheet').dataset.priv)close();
   if(route()==='private')renderPrivate();
 }
+const pget=id=>priv.entries.find(x=>x.id===id);
+const struggles=()=>priv.entries.filter(e=>e.kind==='struggle'&&!e.overcome).sort((a,b)=>(b.updated||b.t)-(a.updated||a.t));
+function sStats(e){
+  const F=(e.falls||[]).map(x=>x.t),W=(e.wins||[]).map(x=>x.t),now=Date.now();
+  const lastFall=F.length?Math.max(...F):null;
+  const since=lastFall?Math.floor((now-lastFall)/DAY):Math.floor((now-e.t)/DAY);
+  return {lastFall,since,f30:F.filter(t=>now-t<30*DAY).length,w30:W.filter(t=>now-t<30*DAY).length,f7:F.filter(t=>now-t<7*DAY).length,total:F.length,wins:W.length};
+}
+function strip(e,days){ // one cell per day: fell / resisted / nothing
+  const F=new Set((e?[e]:struggles()).flatMap(s=>(s.falls||[]).map(x=>dayKey(x.t)))),W=new Set((e?[e]:struggles()).flatMap(s=>(s.wins||[]).map(x=>dayKey(x.t))));
+  let h='';for(let i=days-1;i>=0;i--){const k=dayKey(Date.now()-i*DAY);h+=`<i class="${F.has(k)?'f':W.has(k)?'w':''}"></i>`}
+  return `<div class="strip" aria-label="Last ${days} days">${h}</div>`;
+}
 function renderPrivate(){
-  const lockSvg=`<svg width="54" height="64" viewBox="0 0 54 64" aria-hidden="true" style="display:block;margin:0 auto 8px"><rect x="6" y="28" width="42" height="32" rx="8" fill="var(--royal)"/><path d="M15 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="var(--royal)" stroke-width="6"/><rect x="24" y="38" width="6" height="12" rx="3" fill="#f2c46b"/></svg>`;
   if(!priv){
     if(privMsg){$('#view').innerHTML=`<section class="sec privlock"><h2>Prayer Journal</h2><p class="red">${esc(privMsg)}</p>${privMsg.includes('sealed')?`<div class="row"><button class="danger" type="button" data-act="preset">Start fresh (erases the sealed entries)</button></div>`:''}<div class="row"><a class="ghost btnlink" href="#praying">Back</a></div></section>`;return}
     history.replaceState(null,'','#praying');return render();
   }
   privTouch();
-  const E=priv.entries.slice().sort((a,b)=>b.t-a.t);
-  const strug=E.filter(e=>e.kind==='struggle'&&!e.overcome),journal=E.filter(e=>!(e.kind==='struggle'&&!e.overcome));
-  const ref=PRIV_ASSURE[Math.floor(Date.now()/864e5)%PRIV_ASSURE.length];
+  const S=struggles();
+  const journal=priv.entries.filter(e=>e.kind!=='struggle'||e.overcome).sort((a,b)=>b.t-a.t);
+  const all=priv.entries.filter(e=>e.kind==='struggle');
+  const allF=all.flatMap(e=>(e.falls||[]).map(x=>({...x,s:e,type:'fell'}))),allW=all.flatMap(e=>(e.wins||[]).map(x=>({...x,s:e,type:'resisted'})));
+  const recent=[...allF,...allW].sort((a,b)=>b.t-a.t).slice(0,25);
+  const lastFall=allF.length?Math.max(...allF.map(x=>x.t)):null;
+  const f30=allF.filter(x=>Date.now()-x.t<30*DAY).length,w30=allW.filter(x=>Date.now()-x.t<30*DAY).length;
+  const ref=PRIV_ASSURE[Math.floor(Date.now()/DAY)%PRIV_ASSURE.length];
+  const hdr=(t,n,act,lbl)=>`<h3 class="sub">${t} <span class="lbl" style="font:600 13px 'Source Sans 3',sans-serif;flex:1">${n}</span><button class="ghost" type="button" data-act="${act}">${lbl}</button></h3>`;
   $('#view').innerHTML=`<div class="privbar"><span><b>Private prayer</b> · unlocked</span><button class="ghost" type="button" data-act="plock">Lock</button></div>
   ${priv.seenIntro?'':`<section class="sec"><h2>Only you can open this</h2><ul class="privfacts"><li>There is no button for it anywhere. To open it, press and hold the cross in the picture at the top for about 8 seconds, then use your fingerprint.</li><li>Encrypted on this phone with a key that never leaves it.</li><li>Never backed up, shared, shown in family prayer time or sent to Claude.</li><li>Locks when you leave this screen or the app, and after 5 minutes.</li></ul><button class="pray" type="button" data-act="pintro">Got it</button></section>`}
   ${vCard(ref)}
-  <div class="big2"><button class="pt" type="button" data-act="pconfess" style="grid-column:1/-1">Confess and receive forgiveness<small>Name it before the Lord, then rest in his mercy</small></button></div>
-  <h3 class="sub">Ongoing struggles <span class="lbl" style="font:600 13px 'Source Sans 3'">${strug.length}</span></h3>
-  ${strug.length?strug.map(e=>privCard(e)).join(''):`<p class="lbl">Temptations or habits you want to keep bringing to the Lord can be kept here, privately.</p>`}
-  <h3 class="sub">Private journal <span class="lbl" style="font:600 13px 'Source Sans 3'">${journal.length}</span></h3>
-  ${journal.length?journal.map(e=>privCard(e)).join(''):`<p class="lbl">Confessions you choose to keep appear here. You can also let them go, and they are erased.</p>`}
+  <div class="big2"><button class="pt" type="button" data-act="pconfess" style="grid-column:1/-1">Confess and receive forgiveness<small>Name it before the Lord, then rest in his mercy</small></button>
+  <button class="aib" type="button" data-act="plog" data-type="fell">Log a sin<small>Record when and what</small></button><button class="aib" type="button" data-act="plog" data-type="resisted">Log a victory<small>When you resisted</small></button></div>
+
+  ${all.length?`<section class="sec"><h2>Last 30 days</h2>
+  <div class="pstats"><div><b>${lastFall?Math.floor((Date.now()-lastFall)/DAY):'—'}</b><span>days since last logged sin</span></div><div><b>${f30}</b><span>sins logged</span></div><div><b>${w30}</b><span>victories</span></div></div>
+  ${strip(null,30)}<p class="lbl"><i class="key f"></i> sin logged <i class="key w"></i> victory <i class="key"></i> nothing logged · oldest on the left</p></section>`:''}
+
+  ${hdr('Struggles I’m tracking',S.length,'padd','+ Add')}
+  ${S.length?S.map(sCard).join(''):`<p class="lbl">Add a sin or temptation you want to fight and track, like anger, pride or a habit. You can log each time you fall or resist, pray over it, and mark it overcome.</p>`}
+
+  ${recent.length?`<details><summary>Sin and victory log (${allF.length+allW.length})</summary><ul class="plog">${recent.map(x=>`<li><span class="${x.type==='fell'?'red':'ok'}">${x.type==='fell'?'Fell':'Resisted'}</span> · <b>${esc(x.s.text)}</b> · ${esc(fmt(x.t))}${x.note?`<br><span class="lbl">${esc(x.note)}</span>`:''}<button type="button" class="ghost" data-act="plogdel" data-id="${esc(x.s.id)}" data-lid="${esc(x.id)}">Remove</button></li>`).join('')}</ul></details>`:''}
+
+  ${hdr('Private journal',journal.length,'pwrite','+ Write')}
+  ${journal.length?journal.map(jCard).join(''):`<p class="lbl">Write anything here: a confession, a prayer, what God is showing you. Confessions you choose to keep also appear here.</p>`}
   <details><summary>Erase the private area</summary><p>Permanently erases every private entry and its key. This can’t be undone.</p><button class="danger" type="button" data-act="preset">Erase everything private</button></details>`;
 }
-function privCard(e){
-  const today=e.last&&dayKey(e.last)===dayKey(Date.now());
-  return `<div class="sc pcard"><div class="lbl">${esc(fmtD(e.t))}${e.kind==='struggle'?(e.overcome?' · overcome '+esc(fmtS(e.overcome)):` · prayed ${e.count||0} time${e.count===1?'':'s'}`):' · confessed'}</div>
+function sCard(e){
+  const st=sStats(e);const today=e.last&&dayKey(e.last)===dayKey(Date.now());
+  return `<div class="sc pcard"><div class="pname">${esc(e.text)}</div>${e.detail?`<p class="lbl" style="white-space:pre-wrap;margin:2px 0 6px">${esc(e.detail)}</p>`:''}
+  <div class="pstats sm"><div><b>${st.since}</b><span>${st.lastFall?'days since last fall':'days, no falls logged'}</span></div><div><b>${st.f30}</b><span>falls, 30 days</span></div><div><b>${st.w30}</b><span>victories, 30 days</span></div></div>
+  ${strip(e,30)}
+  <div class="row"><button class="ghost" type="button" data-act="plog" data-type="fell" data-id="${esc(e.id)}">I fell</button><button class="ghost" type="button" data-act="plog" data-type="resisted" data-id="${esc(e.id)}">I resisted</button><button class="pray${today?' done':''}" type="button" data-act="pprayed" data-id="${esc(e.id)}">${today?'Prayed ✓':'I prayed'}</button></div>
+  <div class="row"><button class="ghost" type="button" data-act="pconfs" data-id="${esc(e.id)}">Confess this</button><button class="ghost" type="button" data-act="pedit" data-id="${esc(e.id)}">Edit</button><button class="ghost" type="button" data-act="povercome" data-id="${esc(e.id)}">Overcome</button><button class="danger" type="button" data-act="pdel" data-id="${esc(e.id)}">Erase</button></div>
+  <p class="lbl" style="margin:6px 0 0">Prayed over ${e.count||0} time${e.count===1?'':'s'} · tracking since ${esc(fmtS(e.t))}${st.total?` · ${st.total} fall${st.total===1?'':'s'} and ${st.wins} victor${st.wins===1?'y':'ies'} in all`:''}</p></div>`;
+}
+function jCard(e){
+  const lbl=e.kind==='struggle'?`overcome ${esc(fmtS(e.overcome))}`:e.kind==='note'?'journal':'confessed';
+  return `<div class="sc pcard"><div class="lbl">${esc(fmtD(e.t))} · ${lbl}</div>
   <p style="margin:6px 0;white-space:pre-wrap">${esc(e.text)}</p>${e.turn?`<p class="lbl" style="white-space:pre-wrap">Walking in the light: ${esc(e.turn)}</p>`:''}
-  <div class="row">${e.kind==='struggle'&&!e.overcome?`<button class="pray${today?' done':''}" type="button" data-act="pprayed" data-id="${esc(e.id)}">${today?'Prayed ✓':'I prayed'}</button><button class="ghost" type="button" data-act="povercome" data-id="${esc(e.id)}">Overcome</button>`:''}
-  <button class="ghost" type="button" data-act="pagain" data-id="${esc(e.id)}">Pray again</button><button class="ghost" type="button" data-act="pedit" data-id="${esc(e.id)}">Edit</button><button class="danger" type="button" data-act="pdel" data-id="${esc(e.id)}">Erase</button></div></div>`;
+  <div class="row">${e.kind==='struggle'?`<button class="ghost" type="button" data-act="preopen" data-id="${esc(e.id)}">Track again</button>`:e.kind==='confession'?`<button class="ghost" type="button" data-act="pagain" data-id="${esc(e.id)}">Confess again</button>`:''}<button class="ghost" type="button" data-act="pedit" data-id="${esc(e.id)}">Edit</button><button class="danger" type="button" data-act="pdel" data-id="${esc(e.id)}">Erase</button></div></div>`;
 }
 function psheet(html){sheet(html);$('#sheet').dataset.priv='1';privTouch()}
-function confessFlow(step,id){
+function struggleForm(id){
+  const e=id?pget(id):null;
+  psheet(`<h2>${e?'Edit':'Track a struggle'}</h2><form id="psf">
+  <label class="field">Name it<input id="psn" maxlength="80" required value="${esc(e?e.text:'')}" placeholder="e.g. Anger with the kids, pride, a habit"></label>
+  <label class="field">Notes (optional)<textarea id="psd" maxlength="2000" placeholder="When it tends to happen, what triggers it, what helps">${esc(e?e.detail||'':'')}</textarea></label>
+  ${e?'':vCard('1 Corinthians 10:13')}
+  <div class="row"><button class="pray" type="submit">${e?'Save':'Start tracking'}</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div></form>`);
+  $('#psn').focus();
+  $('#psf').addEventListener('submit',ev=>{ev.preventDefault();const n=$('#psn').value.trim();if(!n)return;
+    if(e){e.text=n;e.detail=$('#psd').value.trim()}
+    else priv.entries.push({id:uid8(),t:Date.now(),kind:'struggle',text:n,detail:$('#psd').value.trim(),falls:[],wins:[],count:0,last:null});
+    privSave();close();renderPrivate();toast(e?'Saved':'Now tracking “'+n+'”')});
+}
+function logForm(type,sid){
+  const S=struggles();const fell=type==='fell';
+  psheet(`<h2>${fell?'Log a sin':'Log a victory'}</h2>${fell?vCard('1 John 2:1'):vCard(PRIV_STRENGTH[Math.floor(Math.random()*PRIV_STRENGTH.length)])}
+  <form id="plf"><label class="field">${fell?'What happened':'What you resisted'}<select id="pls">${S.map(s=>`<option value="${esc(s.id)}"${s.id===sid?' selected':''}>${esc(s.text)}</option>`).join('')}<option value="__new"${S.length?'':' selected'}>+ Something new…</option></select></label>
+  <label class="field" id="plnL"${S.length?' hidden':''}>Name it<input id="pln" maxlength="80" placeholder="e.g. Lied to avoid trouble"></label>
+  <label class="field">When<input id="plt" type="datetime-local" value="${nowLocal()}"></label>
+  <label class="field">Notes (optional)<textarea id="plx" maxlength="2000" placeholder="${fell?'What led to it? What do you want to remember?':'What helped you stand?'}"></textarea></label>
+  ${fell?`<label class="switch"><span>Confess it now<br><span class="lbl">Go straight to confession after saving</span></span><input type="checkbox" id="plc" checked></label>`:''}
+  <div class="row"><button class="pray" type="submit">Save</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div></form>`);
+  $('#pls').addEventListener('change',()=>{$('#plnL').hidden=$('#pls').value!=='__new';if(!$('#plnL').hidden)$('#pln').focus()});
+  $('#plf').addEventListener('submit',ev=>{ev.preventDefault();
+    let s=$('#pls').value==='__new'?null:pget($('#pls').value);
+    if(!s){const n=$('#pln').value.trim();if(!n)return toast('Name it first');s=priv.entries.find(x=>x.kind==='struggle'&&!x.overcome&&x.text.toLowerCase()===n.toLowerCase());
+      if(!s){s={id:uid8(),t:Date.now(),kind:'struggle',text:n,detail:'',falls:[],wins:[],count:0,last:null};priv.entries.push(s)}}
+    const rec={id:uid8(),t:fromLocal($('#plt').value),note:$('#plx').value.trim()};
+    (fell?(s.falls=s.falls||[]):(s.wins=s.wins||[])).push(rec);
+    if(fell)s.falls=s.falls.slice(-1000);else s.wins=s.wins.slice(-1000);
+    s.updated=Date.now();privSave();haptic();
+    if(fell&&$('#plc').checked)return confessFlow(1,null,s.text+(rec.note?' — '+rec.note:''),s.id);
+    close();renderPrivate();toast(fell?'Logged. His mercies are new every morning.':'Praise God!');});
+}
+function journalForm(id){
+  const e=id?pget(id):null;
+  psheet(`<h2>${e?'Edit':'Write in your journal'}</h2><form id="pjf"><label class="field">${e&&e.kind==='confession'?'Confession':'Journal entry'}<textarea id="pjt" maxlength="6000" required style="min-height:160px">${esc(e?e.text:'')}</textarea></label>
+  ${e&&e.kind==='confession'?`<label class="field">Walking in the light<textarea id="pju" maxlength="2000">${esc(e.turn||'')}</textarea></label>`:''}
+  <div class="row"><button class="pray" type="submit">Save</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div></form>`);
+  $('#pjt').focus();
+  $('#pjf').addEventListener('submit',ev=>{ev.preventDefault();const t=$('#pjt').value.trim();if(!t)return;
+    if(e){e.text=t;if($('#pju'))e.turn=$('#pju').value.trim()}else priv.entries.push({id:uid8(),t:Date.now(),kind:'note',text:t});
+    privSave();close();renderPrivate();toast('Saved privately')});
+}
+function confessFlow(step,id,prefill,sid){
   if(!priv)return;
-  if(step===1){cf={id:id||null,text:id?(priv.entries.find(e=>e.id===id)||{}).text||'':'',turn:'',kind:'confession'};}
+  if(step===1&&(id||prefill!==undefined||!cf||cf.done))cf={id:id||null,sid:sid||null,text:prefill!==undefined?prefill:id?(pget(id)||{}).text||'':'',turn:''};
   if(step===1)return psheet(`<h2>Come to the throne of grace</h2>${vCard('Hebrews 4:16')}
    <form id="cf1"><label class="field">Name what you need to confess<textarea id="cft" maxlength="4000" required placeholder="Lord, I confess…">${esc(cf.text)}</textarea></label>
    <p class="lbl">This stays encrypted on your phone. It is never sent anywhere.</p>
@@ -1122,48 +1218,55 @@ function confessFlow(step,id){
     return psheet(`<h2>Receive his forgiveness</h2>${two.map(vCard).join('')}${vCard('1 John 1:7')}
     <div class="row"><button class="pray" type="button" data-act="pstep" data-s="4">Continue</button></div>`);
   }
-  if(step===4)return psheet(`<h2>Walk in the light</h2>${vCard('Proverbs 28:13')}
+  if(step===4){
+    const S=struggles();
+    psheet(`<h2>Walk in the light</h2>${vCard('Proverbs 28:13')}
    <form id="cf4"><label class="field">Anything to make right, or to do differently? (optional)<textarea id="cfturn" maxlength="2000" placeholder="e.g. Apologize to… / Avoid… / Ask Cristina to pray with me">${esc(cf.turn)}</textarea></label>
-   <label class="switch"><span>This is an ongoing struggle<br><span class="lbl">Keep it on my private prayer list</span></span><input type="checkbox" id="cfs"></label>
+   ${cf.sid?`<p class="lbl">This is part of your struggle “${esc((pget(cf.sid)||{}).text||'')}”, which you’re already tracking.</p>`
+     :`<label class="field">Track this as a struggle? (optional)<select id="cfs"><option value="">No</option>${S.map(s=>`<option value="${esc(s.id)}">Log it under “${esc(s.text)}”</option>`).join('')}<option value="__new">Start tracking it as a new struggle</option></select></label>`}
    <h3 class="sub">What should happen to this confession?</h3>
    ${vCard('Hebrews 8:12')}
-   <div class="row"><button class="pray" type="submit" name="go" value="let">Let it go — erase it</button><button class="ghost" type="submit" name="go" value="keep">Keep in my private journal</button></div></form>`),
-   $('#cf4').addEventListener('submit',e=>{e.preventDefault();const go=(e.submitter&&e.submitter.value)||'keep';cf.turn=$('#cfturn').value.trim();const strug=$('#cfs').checked;
-     if(cf.id)priv.entries=priv.entries.filter(x=>x.id!==cf.id);
-     if(go==='keep'||strug)priv.entries.push({id:uid8(),t:Date.now(),text:cf.text,turn:cf.turn,kind:strug?'struggle':'confession',count:strug?1:0,last:strug?Date.now():null});
-     privSave();cf=null;
-     psheet(`<div class="ptime">${crossSvg()}<h2>Forgiven</h2>${vCard('Psalm 103:12')}<p>${go==='let'&&!strug?'It has been erased from this phone.':strug?'Kept privately on your struggles list.':'Kept privately in your journal.'}</p><div class="row"><button class="pray amen" type="button" data-act="pclose">Amen</button></div></div>`);
+   <div class="row"><button class="pray" type="submit" name="go" value="let">Let it go — erase it</button><button class="ghost" type="submit" name="go" value="keep">Keep in my private journal</button></div></form>`);
+    $('#cf4').addEventListener('submit',e=>{e.preventDefault();const go=(e.submitter&&e.submitter.value)||'keep';cf.turn=$('#cfturn').value.trim();
+     const tr=$('#cfs')?$('#cfs').value:'';let msg='';
+     if(cf.id){const old=pget(cf.id);if(old&&old.kind!=='struggle')priv.entries=priv.entries.filter(x=>x!==old)}
+     if(tr==='__new'){priv.entries.push({id:uid8(),t:Date.now(),kind:'struggle',text:cf.text.slice(0,80),detail:cf.text.length>80?cf.text:'',falls:[{id:uid8(),t:Date.now(),note:''}],wins:[],count:1,last:Date.now()});msg=' Now tracking it as a struggle.'}
+     else if(tr){const s=pget(tr);if(s){(s.falls=s.falls||[]).push({id:uid8(),t:Date.now(),note:cf.text.slice(0,300)});s.updated=Date.now();msg=' Logged under “'+s.text+'”.'}}
+     if(go==='keep')priv.entries.push({id:uid8(),t:Date.now(),text:cf.text,turn:cf.turn,kind:'confession'});
+     privSave();cf.done=true;
+     psheet(`<div class="ptime">${crossSvg()}<h2>Forgiven</h2>${vCard('Psalm 103:12')}<p>${go==='let'?'The confession has been erased from this phone.':'Kept privately in your journal.'}${esc(msg)}</p><div class="row"><button class="pray amen" type="button" data-act="pclose">Amen</button></div></div>`);
      haptic();renderPrivate();});
-}
-function privEdit(id){
-  const e=priv.entries.find(x=>x.id===id);if(!e)return;
-  psheet(`<h2>Edit</h2><form id="pe"><label class="field">Confession<textarea id="pet" maxlength="4000">${esc(e.text)}</textarea></label>
-  <label class="field">Walking in the light<textarea id="peu" maxlength="2000">${esc(e.turn||'')}</textarea></label>
-  <label class="switch"><span>Ongoing struggle</span><input type="checkbox" id="pes"${e.kind==='struggle'?' checked':''}></label>
-  <div class="row"><button class="pray" type="submit">Save</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div></form>`);
-  $('#pe').addEventListener('submit',ev=>{ev.preventDefault();e.text=$('#pet').value.trim()||e.text;e.turn=$('#peu').value.trim();e.kind=$('#pes').checked?'struggle':'confession';privSave();close();renderPrivate()});
+  }
 }
 function privAct(a,d){
   switch(a){
   case 'punlock':privMsg='';Android.privUnlock();return true;
   case 'plock':privLockNow();history.replaceState(null,'','#praying');render();return true;
-  case 'preset':return psheet(`<h2>Erase everything private?</h2><p>Every private entry and its encryption key will be permanently erased.</p><div class="row"><button class="danger" type="button" data-act="preset2">Erase</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div>`),true;
-  case 'preset2':Android.privReset();priv=null;privMsg='';close();renderPrivate();toast('Private area erased');return true;
-  case 'pconfess':confessFlow(1);return true;
+  case 'preset':return psheet(`<h2>Erase everything private?</h2><p>Every private entry, log and the encryption key will be permanently erased.</p><div class="row"><button class="danger" type="button" data-act="preset2">Erase</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div>`),true;
+  case 'preset2':if(NATIVE)Android.privReset();priv=null;privMsg='';close();renderPrivate();toast('Private area erased');return true;
+  case 'pconfess':confessFlow(1,null,'');return true;
+  case 'pconfs':{const s=pget(d.id);confessFlow(1,null,s?s.text:'',d.id);return true}
   case 'pintro':priv.seenIntro=1;privSave();renderPrivate();return true;
   case 'pstep':confessFlow(+d.s);return true;
   case 'pclose':close();renderPrivate();return true;
   case 'pagain':confessFlow(1,d.id);return true;
-  case 'pedit':privEdit(d.id);return true;
-  case 'pdel':return psheet(`<h2>Erase this entry?</h2>${vCard('Isaiah 43:25')}<div class="row"><button class="danger" type="button" data-act="pdel2" data-id="${esc(d.id)}">Erase</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div>`),true;
+  case 'padd':struggleForm();return true;
+  case 'pwrite':journalForm();return true;
+  case 'plog':logForm(d.type,d.id);return true;
+  case 'pedit':{const e=pget(d.id);if(!e)return true;if(e.kind==='struggle'&&!e.overcome)struggleForm(d.id);else journalForm(d.id);return true}
+  case 'preopen':{const e=pget(d.id);if(e){delete e.overcome;e.updated=Date.now();privSave()}renderPrivate();return true}
+  case 'pdel':return psheet(`<h2>Erase this?</h2>${vCard('Isaiah 43:25')}<p>${(pget(d.id)||{}).kind==='struggle'?'Its whole log of falls and victories will be erased too.':''}</p><div class="row"><button class="danger" type="button" data-act="pdel2" data-id="${esc(d.id)}">Erase</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div>`),true;
   case 'pdel2':priv.entries=priv.entries.filter(x=>x.id!==d.id);privSave();close();renderPrivate();toast('Erased');return true;
-  case 'pprayed':{const e=priv.entries.find(x=>x.id===d.id);if(e&&!(e.last&&dayKey(e.last)===dayKey(Date.now()))){e.count=(e.count||0)+1;e.last=Date.now();privSave();haptic()}renderPrivate();return true}
-  case 'povercome':{const e=priv.entries.find(x=>x.id===d.id);if(e){e.overcome=Date.now();privSave()}renderPrivate();toast('Praise God!');return true}
+  case 'plogdel':{const s=pget(d.id);if(s){s.falls=(s.falls||[]).filter(x=>x.id!==d.lid);s.wins=(s.wins||[]).filter(x=>x.id!==d.lid);privSave()}renderPrivate();toast('Removed from the log');return true}
+  case 'pprayed':{const e=pget(d.id);if(e&&!(e.last&&dayKey(e.last)===dayKey(Date.now()))){e.count=(e.count||0)+1;e.last=Date.now();privSave();haptic()}renderPrivate();return true}
+  case 'povercome':{const e=pget(d.id);if(e){e.overcome=Date.now();privSave()}renderPrivate();toast('Praise God! Moved to your journal.');return true}
   }
   return false;
 }
 function privNative(type,p){
-  if(type==='privUnlocked'){let d=null;try{d=JSON.parse(p.data)}catch(e){}priv=d&&Array.isArray(d.entries)?d:{v:1,entries:[]};privMsg='';if(route()!=='private')location.hash='#private';renderPrivate();return true}
+  if(type==='privUnlocked'){let d=null;try{d=JSON.parse(p.data)}catch(e){}priv=d&&Array.isArray(d.entries)?d:{v:1,entries:[]};
+    priv.entries.forEach(e=>{if(e.kind==='struggle'){e.falls=e.falls||[];e.wins=e.wins||[]}});
+    privMsg='';if(route()!=='private')location.hash='#private';renderPrivate();return true}
   if(type==='privError'){if(p.invalidated){privMsg=p.error;location.hash='#private';renderPrivate()}return true}
   if(type==='privLocked'){priv=null;cf=null;if(isOpen()&&$('#sheet').dataset.priv)close();if(route()==='private'){history.replaceState(null,'','#praying');render()}return true}
   return false;
