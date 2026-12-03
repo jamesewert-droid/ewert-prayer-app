@@ -1086,7 +1086,7 @@ function renderPrivate(){
   const strug=E.filter(e=>e.kind==='struggle'&&!e.overcome),journal=E.filter(e=>!(e.kind==='struggle'&&!e.overcome));
   const ref=PRIV_ASSURE[Math.floor(Date.now()/864e5)%PRIV_ASSURE.length];
   $('#view').innerHTML=`<div class="privbar"><span><b>Private prayer</b> · unlocked</span><button class="ghost" type="button" data-act="plock">Lock</button></div>
-  ${priv.seenIntro?'':`<section class="sec"><h2>Only you can open this</h2><ul class="privfacts"><li>There is no button for it anywhere. To open it, press and hold the cross in the picture at the top for about 2 seconds, then use your fingerprint.</li><li>Encrypted on this phone with a key that never leaves it.</li><li>Never backed up, shared, shown in family prayer time or sent to Claude.</li><li>Locks when you leave this screen or the app, and after 5 minutes.</li></ul><button class="pray" type="button" data-act="pintro">Got it</button></section>`}
+  ${priv.seenIntro?'':`<section class="sec"><h2>Only you can open this</h2><ul class="privfacts"><li>There is no button for it anywhere. To open it, press and hold the cross in the picture at the top for about 8 seconds, then use your fingerprint.</li><li>Encrypted on this phone with a key that never leaves it.</li><li>Never backed up, shared, shown in family prayer time or sent to Claude.</li><li>Locks when you leave this screen or the app, and after 5 minutes.</li></ul><button class="pray" type="button" data-act="pintro">Got it</button></section>`}
   ${vCard(ref)}
   <div class="big2"><button class="pt" type="button" data-act="pconfess" style="grid-column:1/-1">Confess and receive forgiveness<small>Name it before the Lord, then rest in his mercy</small></button></div>
   <h3 class="sub">Ongoing struggles <span class="lbl" style="font:600 13px 'Source Sans 3'">${strug.length}</span></h3>
@@ -1270,14 +1270,14 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){search=e.target.valu
 $('#add').addEventListener('click',()=>editForm(null));
 window.addEventListener('hashchange',()=>{if(location.hash==='#pray-now'){history.replaceState(null,'','#praying');render();return startPrayerTime()}render()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&priv)privLockNow()});
-{ // hidden way in: press and hold the cross for about 2 seconds
+{ // hidden way in: press and hold the cross for about 8 seconds
   const g=$('#crossG');let lt=null;const stop=()=>{clearTimeout(lt);lt=null};
   g.addEventListener('pointerdown',e=>{stop();lt=setTimeout(()=>{lt=null;if(priv){location.hash='#private';return}
     let st={};try{st=NATIVE&&Android.privStatus?JSON.parse(Android.privStatus()):{}}catch(x){}
     if(!NATIVE){location.hash='#private';return}
     if(st.bio===1)return toast('Add a fingerprint in your phone’s settings first');
     if(st.bio===2)return;
-    privMsg='';Android.privUnlock()},1800)});
+    privMsg='';Android.privUnlock()},8000)});
   ['pointerup','pointerleave','pointercancel'].forEach(t=>g.addEventListener(t,stop));
   $('.hero').addEventListener('contextmenu',e=>e.preventDefault());
 }
