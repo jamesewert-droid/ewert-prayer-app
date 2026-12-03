@@ -129,6 +129,11 @@ details{margin:8px 0}summary{cursor:pointer;color:var(--plum2);font-weight:600;m
 .ptime .row{justify-content:center}
 .ptime .amen{min-height:56px;font-size:18px;padding:0 28px}
 .cross{display:block;margin:0 auto 6px}
+.privbtn{position:absolute;top:12px;right:12px;z-index:2;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center}
+.btnlink{display:inline-flex;align-items:center;text-decoration:none;border-radius:12px;min-height:44px;padding:0 16px;font-weight:600}
+.privlock{margin-top:18px}.privfacts{margin:10px 0 16px;padding-left:20px}.privfacts li{margin:4px 0}
+.privbar{display:flex;justify-content:space-between;align-items:center;margin:14px 0 0;padding:10px 14px;background:var(--hill);color:#fff;border-radius:12px}
+.privbar .ghost{color:#fff;border-color:rgba(255,255,255,.4)}
 .vbadge{color:var(--ok);font-weight:600;font-size:14px;margin:4px 0 8px}
 .steps{background:var(--soft);color:var(--plum2);border-radius:12px;padding:12px 14px;margin:12px 0}
 .rate{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
@@ -162,6 +167,7 @@ details{margin:8px 0}summary{cursor:pointer;color:var(--plum2);font-weight:600;m
     <path d="M0 200V172Q120 150 240 154Q300 140 340 150Q375 158 400 168V200Z" fill="#1c0b29"/>
     <g fill="#1c0b29"><rect x="296" y="78" width="9" height="76" rx="1"/><rect x="276" y="96" width="49" height="8" rx="1"/></g>
   </svg>
+  <a href="#private" class="privbtn" aria-label="Private prayer"><svg width="20" height="24" viewBox="0 0 54 64" aria-hidden="true"><rect x="6" y="28" width="42" height="32" rx="8" fill="#fff"/><path d="M15 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#fff" stroke-width="7"/></svg></a>
   <div class="t">
     <h1>Prayer Journal</h1>
     <p>“If ye shall ask any thing in my name, I will do it.” — John 14:14</p>
@@ -320,12 +326,14 @@ function daily(){
 }
 
 /* ---------- routing ---------- */
-const ROUTES=['praying','answered','prayers','scripture','more'];
+const ROUTES=['praying','answered','prayers','scripture','more','private'];
 function route(){const h=location.hash.slice(1);return ROUTES.includes(h)?h:'praying'}
 function render(){
   stats();const r=route();
   document.querySelectorAll('.tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+r)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   $('#add').style.display=(r==='praying'||r==='answered')?'':'none';
+  if(r!=='private'&&priv)privLockNow();
+  if(r==='private')return renderPrivate();
   if(r==='scripture')return renderScripture();
   if(r==='more')return renderMore();
   if(r==='prayers')return renderPrayers();
@@ -393,8 +401,8 @@ function logPrayer(id,quiet){
 }
 
 /* ---------- sheets ---------- */
-function sheet(html){$('#sheet').innerHTML=html;$('#sheet').scrollTop=0;$('#scrim').classList.add('on');document.body.style.overflow='hidden'}
-function close(){$('#scrim').classList.remove('on');document.body.style.overflow='';openId=null;pt=null;ft=null}
+function sheet(html){$('#sheet').removeAttribute('data-priv');$('#sheet').innerHTML=html;$('#sheet').scrollTop=0;$('#scrim').classList.add('on');document.body.style.overflow='hidden'}
+function close(){if($('#sheet').dataset.priv){$('#sheet').innerHTML='';$('#sheet').removeAttribute('data-priv')}$('#scrim').classList.remove('on');document.body.style.overflow='';openId=null;pt=null;ft=null}
 const isOpen=()=>$('#scrim').classList.contains('on');
 function grpSelect(cur){return `<select id="fg"><option value="">No category</option>${groups.map(g=>`<option value="${esc(g)}"${g===cur?' selected':''}>${esc(g)}</option>`).join('')}<option value="__new">+ New category…</option></select>`}
 function stSelect(id,cur){return `<select id="${id}"><option value="">— none —</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}"${k===cur?' selected':''}>${esc(v)}</option>`).join('')}</select>`}
@@ -860,6 +868,9 @@ function renderMore(){
   const hh=String(rem.h??7).padStart(2,'0'),mm=String(rem.m??0).padStart(2,'0');
   const counts=g=>items.filter(i=>i.grp===g).length;
   $('#view').innerHTML=`
+  <section class="sec"><h2>Private prayer</h2><p>A fingerprint-locked, encrypted place for confession that only you can open. Nothing in it is backed up, shared, used in family prayer time or sent to Claude.</p>
+  <div class="row"><a class="pray btnlink" href="#private">Open private prayer</a></div></section>
+
   <section class="sec"><h2>Family</h2>
   <p>Used for Family prayer time. Children get simple, kid-friendly prayers; adding an age helps Claude write at the right reading level.</p>
   <ul class="glist">${family.map((f,k)=>`<li><span>${esc(f.name)} <span class="lbl">· ${famReqs(f.name).length} request${famReqs(f.name).length===1?'':'s'}${f.kid?' · child'+(f.age?', age '+esc(f.age):''):''}</span></span><button class="ghost" type="button" data-act="fup" data-k="${k}" aria-label="Move up"${k?'':' disabled'}>↑</button><button class="ghost" type="button" data-act="fedit" data-k="${k}">Edit</button></li>`).join('')}</ul>
@@ -1053,11 +1064,130 @@ function famEdit(k){
     persist();saveFamily();close();render()});
 }
 
+/* ---------- private prayer (fingerprint-locked, encrypted on the phone) ---------- */
+// Decrypted entries live only in this variable while unlocked; never in localStorage, backups, search, family time or Claude.
+let priv=null,privMsg='',privT=null,cf=null;
+const PRIV_ASSURE=['1 John 1:9','Psalm 103:12','Isaiah 1:18','Micah 7:19','Romans 8:1','Psalm 32:5','Hebrews 8:12','Isaiah 43:25','Ephesians 1:7','Psalm 130:4'];
+const kjvRef=r=>{const p=parseRef(r);const t=p?kjvGet([p])[0]:null;return t?{label:p.label,text:t}:null};
+const vCard=r=>{const v=kjvRef(r);return v?`<div class="sc"><div class="ref">${esc(v.label)} (KJV)</div><blockquote>${esc(v.text)}</blockquote></div>`:''};
+function privTouch(){clearTimeout(privT);if(priv)privT=setTimeout(()=>{privLockNow();toast('Private prayer locked after 5 minutes')},5*60*1000)}
+function privSave(){if(!priv)return false;const ok=NATIVE&&Android.privSave(JSON.stringify(priv));if(!ok)toast('Could not save — unlock again');privTouch();return ok}
+function privLockNow(){
+  priv=null;cf=null;clearTimeout(privT);
+  if(NATIVE&&Android.privLock)Android.privLock();
+  if(isOpen()&&$('#sheet').dataset.priv)close();
+  if(route()==='private')renderPrivate();
+}
+function renderPrivate(){
+  const lockSvg=`<svg width="54" height="64" viewBox="0 0 54 64" aria-hidden="true" style="display:block;margin:0 auto 8px"><rect x="6" y="28" width="42" height="32" rx="8" fill="var(--royal)"/><path d="M15 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="var(--royal)" stroke-width="6"/><rect x="24" y="38" width="6" height="12" rx="3" fill="#f2c46b"/></svg>`;
+  if(!priv){
+    let st={};try{st=NATIVE&&Android.privStatus?JSON.parse(Android.privStatus()):{}}catch(e){}
+    const bio=st.bio;
+    $('#view').innerHTML=`<section class="sec privlock">${lockSvg}<h2 style="text-align:center">Private prayer</h2>
+    <p style="text-align:center">A place for confession between you and the Lord.</p>
+    <ul class="privfacts"><li>Opens only with your fingerprint, every time</li><li>Encrypted on this phone with a key that never leaves it</li><li>Never backed up, shared, shown in family prayer time or sent to Claude</li><li>Locks when you leave this screen or the app, and after 5 minutes</li></ul>
+    ${!NATIVE?`<p class="lbl" style="text-align:center">Available in the Android app.</p>`
+     :bio===1?`<p class="red" style="text-align:center">Add a fingerprint in your phone’s Settings → Security first.</p>`
+     :bio===2?`<p class="red" style="text-align:center">This phone doesn’t support a strong fingerprint lock, so the private area can’t be used here.</p>`
+     :`<div class="row" style="justify-content:center"><button class="pray amen" type="button" data-act="punlock">${st.setup?'Unlock with fingerprint':'Set up with fingerprint'}</button></div>`}
+    ${privMsg?`<p class="red" style="text-align:center">${esc(privMsg)}</p>`:''}
+    ${privMsg&&privMsg.includes('sealed')?`<div class="row" style="justify-content:center"><button class="danger" type="button" data-act="preset">Start fresh (erases the sealed entries)</button></div>`:''}
+    </section>
+    <p class="lbl" style="text-align:center">“Let us therefore come boldly unto the throne of grace, that we may obtain mercy.” — Hebrews 4:16</p>`;
+    return;
+  }
+  privTouch();
+  const E=priv.entries.slice().sort((a,b)=>b.t-a.t);
+  const strug=E.filter(e=>e.kind==='struggle'&&!e.overcome),journal=E.filter(e=>!(e.kind==='struggle'&&!e.overcome));
+  const ref=PRIV_ASSURE[Math.floor(Date.now()/864e5)%PRIV_ASSURE.length];
+  $('#view').innerHTML=`<div class="privbar"><span><b>Private prayer</b> · unlocked</span><button class="ghost" type="button" data-act="plock">Lock</button></div>
+  ${vCard(ref)}
+  <div class="big2"><button class="pt" type="button" data-act="pconfess" style="grid-column:1/-1">Confess and receive forgiveness<small>Name it before the Lord, then rest in his mercy</small></button></div>
+  <h3 class="sub">Ongoing struggles <span class="lbl" style="font:600 13px 'Source Sans 3'">${strug.length}</span></h3>
+  ${strug.length?strug.map(e=>privCard(e)).join(''):`<p class="lbl">Temptations or habits you want to keep bringing to the Lord can be kept here, privately.</p>`}
+  <h3 class="sub">Private journal <span class="lbl" style="font:600 13px 'Source Sans 3'">${journal.length}</span></h3>
+  ${journal.length?journal.map(e=>privCard(e)).join(''):`<p class="lbl">Confessions you choose to keep appear here. You can also let them go, and they are erased.</p>`}
+  <details><summary>Erase the private area</summary><p>Permanently erases every private entry and its key. This can’t be undone.</p><button class="danger" type="button" data-act="preset">Erase everything private</button></details>`;
+}
+function privCard(e){
+  const today=e.last&&dayKey(e.last)===dayKey(Date.now());
+  return `<div class="sc pcard"><div class="lbl">${esc(fmtD(e.t))}${e.kind==='struggle'?(e.overcome?' · overcome '+esc(fmtS(e.overcome)):` · prayed ${e.count||0} time${e.count===1?'':'s'}`):' · confessed'}</div>
+  <p style="margin:6px 0;white-space:pre-wrap">${esc(e.text)}</p>${e.turn?`<p class="lbl" style="white-space:pre-wrap">Walking in the light: ${esc(e.turn)}</p>`:''}
+  <div class="row">${e.kind==='struggle'&&!e.overcome?`<button class="pray${today?' done':''}" type="button" data-act="pprayed" data-id="${esc(e.id)}">${today?'Prayed ✓':'I prayed'}</button><button class="ghost" type="button" data-act="povercome" data-id="${esc(e.id)}">Overcome</button>`:''}
+  <button class="ghost" type="button" data-act="pagain" data-id="${esc(e.id)}">Pray again</button><button class="ghost" type="button" data-act="pedit" data-id="${esc(e.id)}">Edit</button><button class="danger" type="button" data-act="pdel" data-id="${esc(e.id)}">Erase</button></div></div>`;
+}
+function psheet(html){sheet(html);$('#sheet').dataset.priv='1';privTouch()}
+function confessFlow(step,id){
+  if(!priv)return;
+  if(step===1){cf={id:id||null,text:id?(priv.entries.find(e=>e.id===id)||{}).text||'':'',turn:'',kind:'confession'};}
+  if(step===1)return psheet(`<h2>Come to the throne of grace</h2>${vCard('Hebrews 4:16')}
+   <form id="cf1"><label class="field">Name what you need to confess<textarea id="cft" maxlength="4000" required placeholder="Lord, I confess…">${esc(cf.text)}</textarea></label>
+   <p class="lbl">This stays encrypted on your phone. It is never sent anywhere.</p>
+   <div class="row"><button class="pray" type="submit">Continue</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div></form>`),$('#cft').focus(),$('#cf1').addEventListener('submit',e=>{e.preventDefault();cf.text=$('#cft').value.trim();if(cf.text)confessFlow(2)});
+  if(step===2){
+    const v=['Psalm 51:1','Psalm 51:2','Psalm 51:10'].map(kjvRef).filter(Boolean);
+    const q=x=>x?`“${esc(x.text.replace(/[;:,]$/,''))}” (${esc(x.label)})`:'';
+    return psheet(`<h2>Pray</h2><p class="lbl">Pray this aloud or silently, in your own words if you like.</p>
+    <div class="aiout">Father, I come to thee in the name of Jesus, who died for my sins and rose again.\n\nI confess to thee:\n${esc(cf.text)}\n\nI have no excuse. ${q(v[0])}\n${q(v[1])}\n${q(v[2])}\n\nThank thee that the blood of Jesus Christ cleanseth from all sin. Help me turn from this and walk in thy light.\n\nIn Jesus’ name, Amen.</div>
+    <div class="row"><button class="pray" type="button" data-act="pstep" data-s="3">Amen</button><button class="ghost" type="button" data-act="pstep" data-s="1">Back</button></div>`);
+  }
+  if(step===3){
+    const two=PRIV_ASSURE.slice().sort(()=>Math.random()-.5).slice(0,2);
+    return psheet(`<h2>Receive his forgiveness</h2>${two.map(vCard).join('')}${vCard('1 John 1:7')}
+    <div class="row"><button class="pray" type="button" data-act="pstep" data-s="4">Continue</button></div>`);
+  }
+  if(step===4)return psheet(`<h2>Walk in the light</h2>${vCard('Proverbs 28:13')}
+   <form id="cf4"><label class="field">Anything to make right, or to do differently? (optional)<textarea id="cfturn" maxlength="2000" placeholder="e.g. Apologize to… / Avoid… / Ask Cristina to pray with me">${esc(cf.turn)}</textarea></label>
+   <label class="switch"><span>This is an ongoing struggle<br><span class="lbl">Keep it on my private prayer list</span></span><input type="checkbox" id="cfs"></label>
+   <h3 class="sub">What should happen to this confession?</h3>
+   ${vCard('Hebrews 8:12')}
+   <div class="row"><button class="pray" type="submit" name="go" value="let">Let it go — erase it</button><button class="ghost" type="submit" name="go" value="keep">Keep in my private journal</button></div></form>`),
+   $('#cf4').addEventListener('submit',e=>{e.preventDefault();const go=(e.submitter&&e.submitter.value)||'keep';cf.turn=$('#cfturn').value.trim();const strug=$('#cfs').checked;
+     if(cf.id)priv.entries=priv.entries.filter(x=>x.id!==cf.id);
+     if(go==='keep'||strug)priv.entries.push({id:uid8(),t:Date.now(),text:cf.text,turn:cf.turn,kind:strug?'struggle':'confession',count:strug?1:0,last:strug?Date.now():null});
+     privSave();cf=null;
+     psheet(`<div class="ptime">${crossSvg()}<h2>Forgiven</h2>${vCard('Psalm 103:12')}<p>${go==='let'&&!strug?'It has been erased from this phone.':strug?'Kept privately on your struggles list.':'Kept privately in your journal.'}</p><div class="row"><button class="pray amen" type="button" data-act="pclose">Amen</button></div></div>`);
+     haptic();renderPrivate();});
+}
+function privEdit(id){
+  const e=priv.entries.find(x=>x.id===id);if(!e)return;
+  psheet(`<h2>Edit</h2><form id="pe"><label class="field">Confession<textarea id="pet" maxlength="4000">${esc(e.text)}</textarea></label>
+  <label class="field">Walking in the light<textarea id="peu" maxlength="2000">${esc(e.turn||'')}</textarea></label>
+  <label class="switch"><span>Ongoing struggle</span><input type="checkbox" id="pes"${e.kind==='struggle'?' checked':''}></label>
+  <div class="row"><button class="pray" type="submit">Save</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div></form>`);
+  $('#pe').addEventListener('submit',ev=>{ev.preventDefault();e.text=$('#pet').value.trim()||e.text;e.turn=$('#peu').value.trim();e.kind=$('#pes').checked?'struggle':'confession';privSave();close();renderPrivate()});
+}
+function privAct(a,d){
+  switch(a){
+  case 'punlock':privMsg='';Android.privUnlock();return true;
+  case 'plock':privLockNow();location.hash='#praying';return true;
+  case 'preset':return psheet(`<h2>Erase everything private?</h2><p>Every private entry and its encryption key will be permanently erased.</p><div class="row"><button class="danger" type="button" data-act="preset2">Erase</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div>`),true;
+  case 'preset2':Android.privReset();priv=null;privMsg='';close();renderPrivate();toast('Private area erased');return true;
+  case 'pconfess':confessFlow(1);return true;
+  case 'pstep':confessFlow(+d.s);return true;
+  case 'pclose':close();renderPrivate();return true;
+  case 'pagain':confessFlow(1,d.id);return true;
+  case 'pedit':privEdit(d.id);return true;
+  case 'pdel':return psheet(`<h2>Erase this entry?</h2>${vCard('Isaiah 43:25')}<div class="row"><button class="danger" type="button" data-act="pdel2" data-id="${esc(d.id)}">Erase</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div>`),true;
+  case 'pdel2':priv.entries=priv.entries.filter(x=>x.id!==d.id);privSave();close();renderPrivate();toast('Erased');return true;
+  case 'pprayed':{const e=priv.entries.find(x=>x.id===d.id);if(e&&!(e.last&&dayKey(e.last)===dayKey(Date.now()))){e.count=(e.count||0)+1;e.last=Date.now();privSave();haptic()}renderPrivate();return true}
+  case 'povercome':{const e=priv.entries.find(x=>x.id===d.id);if(e){e.overcome=Date.now();privSave()}renderPrivate();toast('Praise God!');return true}
+  }
+  return false;
+}
+function privNative(type,p){
+  if(type==='privUnlocked'){let d=null;try{d=JSON.parse(p.data)}catch(e){}priv=d&&Array.isArray(d.entries)?d:{v:1,entries:[]};privMsg='';if(route()!=='private')location.hash='#private';renderPrivate();return true}
+  if(type==='privError'){privMsg=p.cancelled?'':p.error;if(route()==='private')renderPrivate();return true}
+  if(type==='privLocked'){priv=null;cf=null;if(isOpen()&&$('#sheet').dataset.priv)close();if(route()==='private')renderPrivate();return true}
+  return false;
+}
+
 /* ---------- actions ---------- */
 async function copy(t){if(NATIVE){Android.copy(t);return toast('Copied')}try{await navigator.clipboard.writeText(t);toast('Copied')}catch(e){toast('Copy not allowed here')}}
 const sp=id=>saved.find(p=>p.id===id);
 function act(a,b){
   const d=b.dataset,k=+d.k;
+  if(privAct(a,d))return;
   switch(a){
   case 'ptime':return startPrayerTime();
   case 'ptime-least':sort='least';lsSet('pj.sort',sort);return startPrayerTime();
@@ -1152,11 +1282,14 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen())close()});
 document.addEventListener('input',e=>{if(e.target.id==='q'){search=e.target.value;const p=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(p,p)}});
 $('#add').addEventListener('click',()=>editForm(null));
 window.addEventListener('hashchange',()=>{if(location.hash==='#pray-now'){history.replaceState(null,'','#praying');render();return startPrayerTime()}render()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&priv)privLockNow()});
+document.addEventListener('pointerdown',()=>{if(priv)privTouch()});
 const setStatus=t=>{$('#status').textContent=t};
 window.appBack=()=>{if(isOpen()){if(ptResume){pt=ptResume;ptResume=null;showPT();return true}close();return true}return false};
 window.startPrayerTime=()=>{location.hash='#praying';render();startPrayerTime()};
 window.onNative=(type,p)=>{
   p=p||{};
+  if(privNative(type,p))return;
   if(type==='backupSaved'){if(p.ok){toast('Backup saved to '+p.name+'. It will now update automatically.');setStatus('Saved on this phone · backed up to '+p.name)}else if(!p.cancelled)toast('Backup failed: '+p.error);if(route()==='more')renderMore()}
   else if(type==='autoBackup'){const b=bkInfo();setStatus(p.ok?'Saved on this phone · backed up to '+(b.name||'Google Drive')+' just now':'Automatic backup failed ('+p.error+'). Open More to choose the file again.');if(route()==='more'&&!isOpen()&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||''))renderMore()}
   else if(type==='restoreFile'){if(p.ok){const n=restoreData(p.text);toast(n<0?'That file isn’t a Prayer Journal backup':'Restored '+n+' request'+(n===1?'':'s'))}else if(!p.cancelled)toast('Could not open the file: '+p.error)}

@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private final ExecutorService net = Executors.newSingleThreadExecutor();
     private String pendingBackup;
     private HashMap<String, String> kjv;
+    private Vault vault;
 
     /** Loads the bundled King James text (assets/kjv.tsv: book, chapter, verse, text). */
     private synchronized HashMap<String, String> kjv() {
@@ -61,6 +62,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("pj", MODE_PRIVATE);
+        vault = new Vault(this);
         web = new WebView(this);
         setContentView(web);
 
@@ -97,6 +99,16 @@ public class MainActivity extends Activity {
         setIntent(intent);
         if (wantsPrayerTime(intent) && web != null) {
             web.evaluateJavascript("window.startPrayerTime&&window.startPrayerTime()", null);
+        }
+    }
+
+    /** Leaving the app always locks the private area and clears it from the screen. */
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (vault != null && vault.isUnlocked()) {
+            vault.lock();
+            web.evaluateJavascript("window.onNative&&window.onNative('privLocked',{})", null);
         }
     }
 
@@ -306,6 +318,50 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean hasApiKey() {
             return prefs.getString("apiKey", "").length() > 0;
+        }
+
+        /* ----- private, fingerprint-locked area ----- */
+        @JavascriptInterface
+        public String privStatus() {
+            return obj("setup", vault.isSetUp(), "unlocked", vault.isUnlocked(), "bio", vault.biometricStatus()).toString();
+        }
+
+        @JavascriptInterface
+        public void privUnlock() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    vault.unlock(new Vault.Listener() {
+                        @Override public void onUnlocked(String json) {
+                            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                            emit("privUnlocked", obj("data", json));
+                        }
+                        @Override public void onError(String message, boolean invalidated, boolean cancelled) {
+                            emit("privError", obj("error", message, "invalidated", invalidated, "cancelled", cancelled));
+                        }
+                    });
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean privSave(String json) {
+            return vault.save(json);
+        }
+
+        @JavascriptInterface
+        public void privLock() {
+            vault.lock();
+            runOnUiThread(new Runnable() {
+                @Override public void run() { getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); }
+            });
+        }
+
+        @JavascriptInterface
+        public void privReset() {
+            vault.reset();
+            runOnUiThread(new Runnable() {
+                @Override public void run() { getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); }
+            });
         }
 
         /** Returns the KJV text for each key "Book|chapter|verse" (null when there is no such verse). */
