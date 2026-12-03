@@ -25,6 +25,7 @@ button:disabled{opacity:.55}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .hero{position:relative;color:#fff;min-height:190px;padding:26px max(5vw,18px) 0;overflow:hidden;background:var(--night)}
 .hero svg{position:absolute;inset:0;width:100%;height:100%}
+.hero{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .hero .t{position:relative;max-width:62%}
 .hero h1{font-size:clamp(34px,9vw,46px);text-shadow:0 2px 10px rgba(0,0,0,.35)}
 .hero p{margin:6px 0 0;color:#f3e4c8;font-size:15px;text-shadow:0 1px 6px rgba(0,0,0,.4)}
@@ -165,9 +166,8 @@ details{margin:8px 0}summary{cursor:pointer;color:var(--plum2);font-weight:600;m
     </g>
     <circle cx="300" cy="160" r="70" fill="url(#sun)"/>
     <path d="M0 200V172Q120 150 240 154Q300 140 340 150Q375 158 400 168V200Z" fill="#1c0b29"/>
-    <g fill="#1c0b29"><rect x="296" y="78" width="9" height="76" rx="1"/><rect x="276" y="96" width="49" height="8" rx="1"/></g>
+    <g id="crossG" fill="#1c0b29"><rect x="258" y="64" width="84" height="100" fill-opacity="0"/><rect x="296" y="78" width="9" height="76" rx="1"/><rect x="276" y="96" width="49" height="8" rx="1"/></g>
   </svg>
-  <a href="#private" class="privbtn" aria-label="Private prayer"><svg width="20" height="24" viewBox="0 0 54 64" aria-hidden="true"><rect x="6" y="28" width="42" height="32" rx="8" fill="#fff"/><path d="M15 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#fff" stroke-width="7"/></svg></a>
   <div class="t">
     <h1>Prayer Journal</h1>
     <p>“If ye shall ask any thing in my name, I will do it.” — John 14:14</p>
@@ -868,9 +868,6 @@ function renderMore(){
   const hh=String(rem.h??7).padStart(2,'0'),mm=String(rem.m??0).padStart(2,'0');
   const counts=g=>items.filter(i=>i.grp===g).length;
   $('#view').innerHTML=`
-  <section class="sec"><h2>Private prayer</h2><p>A fingerprint-locked, encrypted place for confession that only you can open. Nothing in it is backed up, shared, used in family prayer time or sent to Claude.</p>
-  <div class="row"><a class="pray btnlink" href="#private">Open private prayer</a></div></section>
-
   <section class="sec"><h2>Family</h2>
   <p>Used for Family prayer time. Children get simple, kid-friendly prayers; adding an age helps Claude write at the right reading level.</p>
   <ul class="glist">${family.map((f,k)=>`<li><span>${esc(f.name)} <span class="lbl">· ${famReqs(f.name).length} request${famReqs(f.name).length===1?'':'s'}${f.kid?' · child'+(f.age?', age '+esc(f.age):''):''}</span></span><button class="ghost" type="button" data-act="fup" data-k="${k}" aria-label="Move up"${k?'':' disabled'}>↑</button><button class="ghost" type="button" data-act="fedit" data-k="${k}">Edit</button></li>`).join('')}</ul>
@@ -1081,26 +1078,15 @@ function privLockNow(){
 function renderPrivate(){
   const lockSvg=`<svg width="54" height="64" viewBox="0 0 54 64" aria-hidden="true" style="display:block;margin:0 auto 8px"><rect x="6" y="28" width="42" height="32" rx="8" fill="var(--royal)"/><path d="M15 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="var(--royal)" stroke-width="6"/><rect x="24" y="38" width="6" height="12" rx="3" fill="#f2c46b"/></svg>`;
   if(!priv){
-    let st={};try{st=NATIVE&&Android.privStatus?JSON.parse(Android.privStatus()):{}}catch(e){}
-    const bio=st.bio;
-    $('#view').innerHTML=`<section class="sec privlock">${lockSvg}<h2 style="text-align:center">Private prayer</h2>
-    <p style="text-align:center">A place for confession between you and the Lord.</p>
-    <ul class="privfacts"><li>Opens only with your fingerprint, every time</li><li>Encrypted on this phone with a key that never leaves it</li><li>Never backed up, shared, shown in family prayer time or sent to Claude</li><li>Locks when you leave this screen or the app, and after 5 minutes</li></ul>
-    ${!NATIVE?`<p class="lbl" style="text-align:center">Available in the Android app.</p>`
-     :bio===1?`<p class="red" style="text-align:center">Add a fingerprint in your phone’s Settings → Security first.</p>`
-     :bio===2?`<p class="red" style="text-align:center">This phone doesn’t support a strong fingerprint lock, so the private area can’t be used here.</p>`
-     :`<div class="row" style="justify-content:center"><button class="pray amen" type="button" data-act="punlock">${st.setup?'Unlock with fingerprint':'Set up with fingerprint'}</button></div>`}
-    ${privMsg?`<p class="red" style="text-align:center">${esc(privMsg)}</p>`:''}
-    ${privMsg&&privMsg.includes('sealed')?`<div class="row" style="justify-content:center"><button class="danger" type="button" data-act="preset">Start fresh (erases the sealed entries)</button></div>`:''}
-    </section>
-    <p class="lbl" style="text-align:center">“Let us therefore come boldly unto the throne of grace, that we may obtain mercy.” — Hebrews 4:16</p>`;
-    return;
+    if(privMsg){$('#view').innerHTML=`<section class="sec privlock"><h2>Prayer Journal</h2><p class="red">${esc(privMsg)}</p>${privMsg.includes('sealed')?`<div class="row"><button class="danger" type="button" data-act="preset">Start fresh (erases the sealed entries)</button></div>`:''}<div class="row"><a class="ghost btnlink" href="#praying">Back</a></div></section>`;return}
+    history.replaceState(null,'','#praying');return render();
   }
   privTouch();
   const E=priv.entries.slice().sort((a,b)=>b.t-a.t);
   const strug=E.filter(e=>e.kind==='struggle'&&!e.overcome),journal=E.filter(e=>!(e.kind==='struggle'&&!e.overcome));
   const ref=PRIV_ASSURE[Math.floor(Date.now()/864e5)%PRIV_ASSURE.length];
   $('#view').innerHTML=`<div class="privbar"><span><b>Private prayer</b> · unlocked</span><button class="ghost" type="button" data-act="plock">Lock</button></div>
+  ${priv.seenIntro?'':`<section class="sec"><h2>Only you can open this</h2><ul class="privfacts"><li>There is no button for it anywhere. To open it, press and hold the cross in the picture at the top for about 2 seconds, then use your fingerprint.</li><li>Encrypted on this phone with a key that never leaves it.</li><li>Never backed up, shared, shown in family prayer time or sent to Claude.</li><li>Locks when you leave this screen or the app, and after 5 minutes.</li></ul><button class="pray" type="button" data-act="pintro">Got it</button></section>`}
   ${vCard(ref)}
   <div class="big2"><button class="pt" type="button" data-act="pconfess" style="grid-column:1/-1">Confess and receive forgiveness<small>Name it before the Lord, then rest in his mercy</small></button></div>
   <h3 class="sub">Ongoing struggles <span class="lbl" style="font:600 13px 'Source Sans 3'">${strug.length}</span></h3>
@@ -1160,10 +1146,11 @@ function privEdit(id){
 function privAct(a,d){
   switch(a){
   case 'punlock':privMsg='';Android.privUnlock();return true;
-  case 'plock':privLockNow();location.hash='#praying';return true;
+  case 'plock':privLockNow();history.replaceState(null,'','#praying');render();return true;
   case 'preset':return psheet(`<h2>Erase everything private?</h2><p>Every private entry and its encryption key will be permanently erased.</p><div class="row"><button class="danger" type="button" data-act="preset2">Erase</button><button class="ghost" type="button" data-act="pclose">Cancel</button></div>`),true;
   case 'preset2':Android.privReset();priv=null;privMsg='';close();renderPrivate();toast('Private area erased');return true;
   case 'pconfess':confessFlow(1);return true;
+  case 'pintro':priv.seenIntro=1;privSave();renderPrivate();return true;
   case 'pstep':confessFlow(+d.s);return true;
   case 'pclose':close();renderPrivate();return true;
   case 'pagain':confessFlow(1,d.id);return true;
@@ -1177,8 +1164,8 @@ function privAct(a,d){
 }
 function privNative(type,p){
   if(type==='privUnlocked'){let d=null;try{d=JSON.parse(p.data)}catch(e){}priv=d&&Array.isArray(d.entries)?d:{v:1,entries:[]};privMsg='';if(route()!=='private')location.hash='#private';renderPrivate();return true}
-  if(type==='privError'){privMsg=p.cancelled?'':p.error;if(route()==='private')renderPrivate();return true}
-  if(type==='privLocked'){priv=null;cf=null;if(isOpen()&&$('#sheet').dataset.priv)close();if(route()==='private')renderPrivate();return true}
+  if(type==='privError'){if(p.invalidated){privMsg=p.error;location.hash='#private';renderPrivate()}return true}
+  if(type==='privLocked'){priv=null;cf=null;if(isOpen()&&$('#sheet').dataset.priv)close();if(route()==='private'){history.replaceState(null,'','#praying');render()}return true}
   return false;
 }
 
@@ -1283,6 +1270,17 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){search=e.target.valu
 $('#add').addEventListener('click',()=>editForm(null));
 window.addEventListener('hashchange',()=>{if(location.hash==='#pray-now'){history.replaceState(null,'','#praying');render();return startPrayerTime()}render()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&priv)privLockNow()});
+{ // hidden way in: press and hold the cross for about 2 seconds
+  const g=$('#crossG');let lt=null;const stop=()=>{clearTimeout(lt);lt=null};
+  g.addEventListener('pointerdown',e=>{stop();lt=setTimeout(()=>{lt=null;if(priv){location.hash='#private';return}
+    let st={};try{st=NATIVE&&Android.privStatus?JSON.parse(Android.privStatus()):{}}catch(x){}
+    if(!NATIVE){location.hash='#private';return}
+    if(st.bio===1)return toast('Add a fingerprint in your phone’s settings first');
+    if(st.bio===2)return;
+    privMsg='';Android.privUnlock()},1800)});
+  ['pointerup','pointerleave','pointercancel'].forEach(t=>g.addEventListener(t,stop));
+  $('.hero').addEventListener('contextmenu',e=>e.preventDefault());
+}
 document.addEventListener('pointerdown',()=>{if(priv)privTouch()});
 const setStatus=t=>{$('#status').textContent=t};
 window.appBack=()=>{if(isOpen()){if(ptResume){pt=ptResume;ptResume=null;showPT();return true}close();return true}return false};

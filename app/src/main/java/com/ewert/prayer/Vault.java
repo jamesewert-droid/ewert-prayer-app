@@ -115,8 +115,8 @@ class Vault {
                 c.init(Cipher.DECRYPT_MODE, k, new GCMParameterSpec(128, iv));
             }
             BiometricPrompt.Builder pb = new BiometricPrompt.Builder(act)
-                    .setTitle("Private prayer")
-                    .setSubtitle(setup ? "Set up your private area with your fingerprint" : "Unlock with your fingerprint")
+                    .setTitle("Prayer Journal")
+                    .setSubtitle("Confirm it's you")
                     .setNegativeButton("Cancel", act.getMainExecutor(), (d, w) -> l.onError("Cancelled", false, true));
             if (Build.VERSION.SDK_INT >= 30) pb.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);
             cancel = new CancellationSignal();
