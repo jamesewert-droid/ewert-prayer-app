@@ -129,6 +129,10 @@ details{margin:8px 0}summary{cursor:pointer;color:var(--plum2);font-weight:600;m
 .ptime .row{justify-content:center}
 .ptime .amen{min-height:56px;font-size:18px;padding:0 28px}
 .cross{display:block;margin:0 auto 6px}
+.vbadge{color:var(--ok);font-weight:600;font-size:14px;margin:4px 0 8px}
+.steps{background:var(--soft);color:var(--plum2);border-radius:12px;padding:12px 14px;margin:12px 0}
+.rate{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.refine button{min-height:40px;padding:0 12px}
 .ft{background:linear-gradient(135deg,#f2c46b,#d98a4a);color:#2a1800}
 .chip.w{background:#fbf0d9;color:#7a5a12}
 .kid{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:12px 0}
@@ -271,7 +275,7 @@ function saveFamily(){lsSet(FK,JSON.stringify(family));scheduleBackup()}
 const whoName=i=>i.who===WHOLE?'Whole family':family.some(f=>f.name===i.who)?i.who+'’s requests':'Not assigned';
 const whoChip=i=>i.who?`<span class="chip w">${esc(i.who===WHOLE?'Whole family':i.who+'’s')}</span> `:'';
 let catFilter='all',search='',sort=lsGet('pj.sort','recent'),openId=null,grpFilter='all';
-const backupData=()=>JSON.stringify({app:'PrayerJournal',version:4,saved:Date.now(),groups,items,prayers:saved,family});
+const backupData=()=>JSON.stringify({app:'PrayerJournal',version:5,saved:Date.now(),groups,items,prayers:saved,family,settings:{prefs:lsGet('pj.prefs',''),fb:jGet('pj.fb',[])}});
 let bkT;function scheduleBackup(){if(!(NATIVE&&Android.autoBackup))return;clearTimeout(bkT);bkT=setTimeout(()=>Android.autoBackup(backupData()),2500)}
 function bkInfo(){try{return NATIVE?JSON.parse(Android.backupInfo()):{}}catch(e){return{}}}
 function saveItems(){lsSet(LS,JSON.stringify(items));scheduleBackup()}
@@ -625,7 +629,8 @@ function rememberRefs(text){
   lsSet('pj.recentRefs',JSON.stringify(all));
 }
 function varietyBlock(lensChoice,kids){
-  const lens=lensChoice&&lensChoice!=='auto'?(kids?KID_LENSES:LENSES).find(l=>l[0]===lensChoice)||pickFresh(kids?KID_LENSES:LENSES,kids?'pj.kidLens':'pj.lens',kids?6:12):pickFresh(kids?KID_LENSES:LENSES,kids?'pj.kidLens':'pj.lens',kids?6:12);
+  const pool=kids?KID_LENSES:lensWeights(LENSES);
+  const lens=lensChoice&&lensChoice!=='auto'?(kids?KID_LENSES:LENSES).find(l=>l[0]===lensChoice)||pickFresh(pool,kids?'pj.kidLens':'pj.lens',kids?6:12):pickFresh(pool,kids?'pj.kidLens':'pj.lens',kids?6:12);
   const shape=kids?null:pickFresh(SHAPES,'pj.shape',4);
   const addr=kids?pickFresh(KID_ADDR,'pj.kidAddr',3):pickFresh(ADDRESS,'pj.addr',8);
   const avoid=recentRefs().slice(0,kids?30:60);
@@ -635,9 +640,83 @@ ${shape?`SHAPE: ${shape}.
 `:''}OPENING: begin with "${addr}".
 After that opening, avoid stock phrases and familiar lines from other prayers; make the wording fresh and specific to these requests.
 ${avoid.length?`AVOID these references, which were used in recent prayers: ${avoid.join('; ')}.`:''}`;
-  return {lens:lens[0],text};
+  return {lens:lens[0],shape,text};
 }
 
+/* ---------- King James text: references, lookup, quotation check ---------- */
+const BOOKS=['Genesis','Exodus','Leviticus','Numbers','Deuteronomy','Joshua','Judges','Ruth','1 Samuel','2 Samuel','1 Kings','2 Kings','1 Chronicles','2 Chronicles','Ezra','Nehemiah','Esther','Job','Psalms','Proverbs','Ecclesiastes','Song of Solomon','Isaiah','Jeremiah','Lamentations','Ezekiel','Daniel','Hosea','Joel','Amos','Obadiah','Jonah','Micah','Nahum','Habakkuk','Zephaniah','Haggai','Zechariah','Malachi','Matthew','Mark','Luke','John','Acts','Romans','1 Corinthians','2 Corinthians','Galatians','Ephesians','Philippians','Colossians','1 Thessalonians','2 Thessalonians','1 Timothy','2 Timothy','Titus','Philemon','Hebrews','James','1 Peter','2 Peter','1 John','2 John','3 John','Jude','Revelation'];
+const BOOK_ALIAS=(()=>{const m={};
+  BOOKS.forEach(b=>{m[b.toLowerCase()]=b;m[b.toLowerCase().replace(/ /g,'')]=b});
+  const add=(b,...a)=>a.forEach(x=>m[x]=b);
+  add('Psalms','psalm','ps','psa');add('Song of Solomon','song of songs','song','canticles');add('Revelation','revelations','rev');
+  add('Genesis','gen');add('Exodus','ex','exod');add('Leviticus','lev');add('Numbers','num');add('Deuteronomy','deut');add('Joshua','josh');add('Judges','judg');
+  add('Proverbs','prov');add('Ecclesiastes','eccl','eccles');add('Isaiah','isa');add('Jeremiah','jer');add('Lamentations','lam');add('Ezekiel','ezek');add('Daniel','dan');
+  add('Habakkuk','hab');add('Zephaniah','zeph');add('Zechariah','zech');add('Malachi','mal');add('Matthew','matt','mt');add('Mark','mk');add('Luke','lk');add('John','jn');
+  add('Romans','rom');add('Galatians','gal');add('Ephesians','eph');add('Philippians','phil');add('Colossians','col');add('Hebrews','heb');add('James','jas');add('Nehemiah','neh');
+  [['1','i','first'],['2','ii','second'],['3','iii','third']].forEach(([n,...alts])=>BOOKS.filter(b=>b.startsWith(n+' ')).forEach(b=>{const rest=b.slice(2).toLowerCase();alts.forEach(a=>m[a+' '+rest]=b)}));
+  add('1 Corinthians','1 cor');add('2 Corinthians','2 cor');add('1 Thessalonians','1 thess');add('2 Thessalonians','2 thess');add('1 Timothy','1 tim');add('2 Timothy','2 tim');add('1 Samuel','1 sam');add('2 Samuel','2 sam');add('1 Kings','1 kgs');add('2 Kings','2 kgs');add('1 Chronicles','1 chron');add('2 Chronicles','2 chron');add('1 Peter','1 pet');add('2 Peter','2 pet');
+  return m})();
+function parseRef(str){
+  const m=String(str).replace(/[–—]/g,'-').match(/^\s*((?:[123]|i{1,3}|first|second|third)?\s*[a-z][a-z .]*?)\.?\s+(\d{1,3})\s*:\s*(\d{1,3})(?:\s*-\s*(?:(\d{1,3})\s*:\s*)?(\d{1,3}))?((?:\s*,\s*\d{1,3}(?:-\d{1,3})?)*)/i);
+  if(!m)return null;
+  const book=BOOK_ALIAS[m[1].toLowerCase().replace(/\s+/g,' ').replace(/\.$/,'').trim()];if(!book)return null;
+  const ch=+m[2],v1=+m[3];let vs=[v1];
+  if(m[5]&&!m[4]){const v2=+m[5];if(v2>v1&&v2-v1<8)for(let v=v1+1;v<=v2;v++)vs.push(v)}
+  if(m[6])m[6].split(',').filter(x=>x.trim()).forEach(p=>{const [a,b]=p.split('-').map(Number);if(b&&b>a&&b-a<8)for(let v=a;v<=b;v++)vs.push(v);else if(a)vs.push(a)});
+  vs=[...new Set(vs)].slice(0,8);
+  return {book,ch,vs,label:`${book==='Psalms'?'Psalm':book} ${ch}:${vs.length>1&&vs[vs.length-1]-vs[0]===vs.length-1?vs[0]+'–'+vs[vs.length-1]:vs.join(', ')}`};
+}
+const kjvCache=new Map();
+function kjvGet(refs){ // refs: parsed refs -> fills cache, returns texts (null if missing)
+  const keys=[];refs.forEach(r=>r&&r.vs.forEach(v=>{const k=`${r.book}|${r.ch}|${v}`;if(!kjvCache.has(k))keys.push(k)}));
+  if(keys.length&&window.Android&&Android.kjvVerses){try{const t=JSON.parse(Android.kjvVerses(JSON.stringify(keys)));keys.forEach((k,i)=>kjvCache.set(k,t[i]))}catch(e){}}
+  return refs.map(r=>{if(!r)return null;const parts=r.vs.map(v=>kjvCache.get(`${r.book}|${r.ch}|${v}`));return parts.every(x=>x)?parts.join(' '):null});
+}
+const normQ=s=>String(s).toLowerCase().replace(/[’‘`]/g,"'").replace(/[^a-z0-9' ]+/g,' ').replace(/\s+/g,' ').trim();
+function quoteMatches(q,verse){
+  const V=normQ(verse);let from=0;
+  for(const part of q.split(/…|\.\.\./).map(normQ).filter(x=>x.length>2)){const i=V.indexOf(part,from);if(i<0)return false;from=i+part.length}
+  return true;
+}
+// Checks every “quotation” (Reference) against the KJV; replaces misquotes with the exact text.
+function verifyPrayer(text){
+  const re=/([“"])([^”"]{3,600}?)([”"])(\s*[,.;:]?\s*)\(([^)]{3,60})\)/g;
+  const items=[];let m;while((m=re.exec(text)))items.push({full:m[0],open:m[1],q:m[2],close:m[3],mid:m[4],refStr:m[5],idx:m.index});
+  const refs=items.map(x=>parseRef(x.refStr));const texts=kjvGet(refs);
+  let out=text,checked=0,fixed=0;const unknown=[],used=[];
+  for(let i=items.length-1;i>=0;i--){const it=items[i],r=refs[i],t=texts[i];
+    if(!r||!t){unknown.unshift(it.refStr);continue}
+    used.unshift({label:r.label,text:t});
+    if(quoteMatches(it.q,t)){checked++;continue}
+    if(r.vs.length<=3){const rep=it.open+t.replace(/[;:,]$/,'')+it.close+it.mid+'('+r.label+')';out=out.slice(0,it.idx)+rep+out.slice(it.idx+it.full.length);fixed++;checked++}
+    else unknown.unshift(it.refStr);
+  }
+  return {text:out,checked,fixed,unknown,used};
+}
+function verifyBadge(v){
+  if(!v||(!v.checked&&!v.unknown.length))return'';
+  return `<p class="vbadge">${v.checked?`✓ ${v.checked} quotation${v.checked===1?'':'s'} checked word for word against the King James Bible${v.fixed?` · ${v.fixed} corrected`:''}`:''}${v.unknown.length?`<br><span class="lbl">Couldn’t check: ${esc(v.unknown.join('; '))}</span>`:''}</p>`;
+}
+
+/* ---------- preferences and feedback ---------- */
+const getFb=()=>jGet('pj.fb',[]);
+function prefsBlock(){
+  const pref=lsGet('pj.prefs','').trim();const fb=getFb();
+  const notes=fb.filter(f=>f.note).slice(0,6).map(f=>`- ${f.liked?'Liked':'Wanted changed'}: ${f.note}`);
+  const liked=[...new Set(fb.filter(f=>f.liked).map(f=>f.theme).filter(Boolean))].slice(0,5);
+  let s='';
+  if(pref)s+=`\nTHE PERSON'S OWN PREFERENCES FOR THEIR PRAYERS (honor these):\n${pref}\n`;
+  if(notes.length)s+=`\nFEEDBACK ON EARLIER PRAYERS (learn from it):\n${notes.join('\n')}\n`;
+  if(liked.length)s+=`Themes they found helpful before: ${liked.join('; ')}.\n`;
+  return s;
+}
+function lensWeights(list){
+  const fb=getFb();const score={};fb.forEach(f=>{if(f.theme)score[f.theme]=(score[f.theme]||0)+(f.liked?1:-1)});
+  const out=[];list.forEach(l=>{const s=score[l[0]]||0;if(s<=-2)return;out.push(l);if(s>=1)out.push(l)});return out.length?out:list;
+}
+
+/* ---------- the prayer-writing pipeline: plan → look up verses → write → check ---------- */
+const PROGRESS=(step,msg)=>{const o=$('#aiOut');if(o)o.innerHTML=`<div class="steps"><b>Step ${step} of 3</b> · ${esc(msg)}</div>`};
 function aiGo(){
   if(ai.busy)return;
   const ids=[...document.querySelectorAll('#pick input[name=pi]:checked')].map(b=>b.value);
@@ -645,36 +724,113 @@ function aiGo(){
   if(!list.length)return toast('Choose at least one request');
   const style=$('#ais').value,len=$('#ail').value,extra=$('#aix').value.trim();
   lsSet('pj.style',style);lsSet('pj.len',len);
-  ai.ids=list.map(i=>i.id);ai.names=list.map(i=>i.name);
   const thanks=ai.kind==='thanks';
-  const words={short:'about 150 words',medium:'about 300 words',long:'about 550 words'}[len];
-  const vb=varietyBlock($('#ait').value,false);ai.lens=vb.lens;
-  const system=`You write Christian prayers for a believer's personal prayer time, prayed to the Father in the name of Jesus Christ.
-Keep Jesus Christ at the heart of it. Every prayer you write should feel different from the last: different Scripture, different images, different wording.
-Quote Scripture only from the King James Version, word for word, with the reference in parentheses right after each quotation. Range across the whole Bible, Old and New Testament, and prefer less familiar verses over the most quoted ones. Never present a paraphrase as a quotation, and never invent a verse.
-${thanks?'This is a prayer of thanksgiving and praise. Thank the Lord specifically for how each answered prayer was answered, and give him the glory.':'Pray for every request listed, by name. Take account of each one\'s current status and how it has changed over time: give thanks for progress, ask boldly where things are hard, and keep praying where it is waiting.'}
-Use only the details given; do not invent facts about anyone. Speak in the first person as the one praying.
-${style==='kjv'?'Write in reverent King James style English (thee, thou, thy).':'Write in warm, plain modern English, keeping Scripture quotations in the KJV.'}
-Length: ${words}. Output only the prayer as plain text in short paragraphs: no title, no headings, no markdown, no lists. End with "In Jesus' name, Amen."
-${vb.text}`;
-  const prompt=(thanks?'Prayers the Lord has answered:\n':'My current prayer requests:\n')+list.map(i=>itemLine(i,thanks)).join('\n')+(extra?`\n\nAlso: ${extra}`:'')+`\n\nToday is ${fmtD(Date.now())}. Please write the prayer.`;
-  ai.busy=true;const b=$('#aigo');b.textContent='Writing…';b.disabled=true;
-  $('#aiOut').innerHTML=`<p class="lbl">Claude is writing your prayer…</p>`;
+  const vb=varietyBlock($('#ait').value,false);
+  Object.assign(ai,{ids:list.map(i=>i.id),names:list.map(i=>i.name),lens:vb.lens,shape:vb.shape,style,len,extra,list,vb,versions:[],v:null,rated:false,text:'',msgs:null});
+  const reqText=list.map(i=>itemLine(i,thanks)).join('\n');
+  const system=`You help a Christian prepare a Scripture-rich prayer${thanks?' of thanksgiving for answered prayers':''}, prayed to the Father in the name of Jesus Christ.
+Study each request: think about what this person or situation truly needs right now, given its details, status and history, and what a loving believer would ask of God for them. Be specific, not generic.
+Then choose Bible passages from the King James Version that fit each request and the theme below. Give exact references only (book chapter:verse, at most 3 consecutive verses). Use different books for different requests. Prefer passages beyond the most quoted verses.
+${vb.text}
+${prefsBlock()}
+Reply with JSON only, no other text, in this form:
+{"opening":"one sentence on what to praise God for at the start, tied to the theme","requests":[{"name":"request name exactly as given","need":"1-2 sentences: what to ask God for, specific to the details","refs":["Book 1:2","Book 3:4-5"]}],"closing_refs":["Book 5:6"]}`;
+  const prompt=(thanks?'Prayers the Lord has answered:\n':'My prayer requests:\n')+reqText+(extra?`\n\nAlso: ${extra}`:'')+`\n\nToday is ${fmtD(Date.now())}.`;
+  ai.busy=true;const b=$('#aigo');b.textContent='Working…';b.disabled=true;
+  PROGRESS(1,'Claude is studying your requests and choosing Scripture…');
   $('#aiOut').scrollIntoView({behavior:'smooth',block:'nearest'});
-  Android.askClaude(lsGet('pj.model','claude-sonnet-5-5'),system,prompt);
+  Android.askClaude2('plan',lsGet('pj.model','claude-sonnet-5-5'),system,JSON.stringify([{role:'user',content:prompt}]),1500);
 }
-function aiResult(p){
-  if(ai.target==='family'){ai.busy=false;ai.target='';const o=$('#kidAi');const b=document.querySelector('[data-act=ftai]');if(b){b.disabled=false;b.textContent='Write another with Claude'}
-    if(p.ok)rememberRefs(p.text);
-    if(o)o.innerHTML=p.ok?`<div class="aiout">${esc(p.text)}</div><p class="lbl">Theme: ${esc(ai.lens||'')} · written by Claude.</p>`:`<p class="red">Couldn’t write the prayer: ${esc(p.error)}</p>`;if(p.ok)haptic();return}
-  ai.busy=false;const out=$('#aiOut');syncPick();const b=$('#aigo');if(b&&!b.disabled)b.textContent='Write another';
-  if(!out)return;
-  if(!p.ok){out.innerHTML=`<p class="red">Couldn’t write the prayer: ${esc(p.error)}</p>`;return}
-  ai.text=p.text;haptic();rememberRefs(p.text);
-  out.innerHTML=`<div class="aiout">${esc(p.text)}</div>
+function parseJSONLoose(t){try{return JSON.parse(t)}catch(e){}const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a){try{return JSON.parse(t.slice(a,b+1))}catch(e){}}return null}
+function onPlan(p){
+  let plan=p.ok?parseJSONLoose(p.text):null;
+  const thanks=ai.kind==='thanks';
+  // verses Claude chose, looked up in the KJV inside the app
+  let verseLines=[],planLines=[];
+  if(plan&&Array.isArray(plan.requests)){
+    const allRefs=[];plan.requests.forEach(r=>(r.refs||[]).forEach(x=>allRefs.push(x)));(plan.closing_refs||[]).forEach(x=>allRefs.push(x));
+    const parsed=allRefs.map(parseRef);const texts=kjvGet(parsed);const seen=new Set();
+    parsed.forEach((r,i)=>{if(r&&texts[i]&&!seen.has(r.label)){seen.add(r.label);verseLines.push(`${r.label} — ${texts[i]}`)}});
+    planLines=plan.requests.map(r=>`- ${String(r.name||'').slice(0,80)}: ${String(r.need||'').slice(0,400)}`);
+  }
+  const words={short:'about 150 words',medium:'about 300 words',long:'about 550 words'}[ai.len];
+  const verseRule=verseLines.length>=2
+    ?`Quote Scripture ONLY from the verses listed under VERSES TO QUOTE FROM, copied exactly as given (you may quote part of a verse, or use … to skip words). Put every quotation in double quotes, immediately followed by its reference in parentheses, like "…" (Psalm 46:1). Use several of them, spread across the requests.`
+    :`Quote Scripture only from the King James Version, word for word. Put every quotation in double quotes, immediately followed by its reference in parentheses. Never present a paraphrase as a quotation, and never invent a verse.`;
+  ai.sys=`You write Christian prayers for a believer's personal prayer time, prayed to the Father in the name of Jesus Christ. Keep Jesus Christ at the heart of it. Every prayer should feel fresh: different Scripture, images and wording from other prayers.
+${thanks?'This is a prayer of thanksgiving and praise. Thank the Lord specifically for how each answered prayer was answered, and give him the glory.':'Pray for every request listed, by name. Take account of each one\'s current status and how it has changed: give thanks for progress, ask boldly where things are hard, keep trusting where it is waiting.'}
+${verseRule}
+Use only the details given; do not invent facts about anyone. Speak in the first person as the one praying.
+${ai.style==='kjv'?'Write in reverent King James style English (thee, thou, thy).':'Write in warm, plain modern English, keeping Scripture quotations in the KJV.'}
+Length: ${words}. Output only the prayer as plain text in short paragraphs: no title, no headings, no markdown, no lists. End with "In Jesus' name, Amen."
+Before you finish, make sure every request is prayed for by name.
+${ai.vb.text}
+${prefsBlock()}${plan&&plan.opening?`\nOPENING PRAISE: ${String(plan.opening).slice(0,300)}\n`:''}${planLines.length?`\nWHAT TO ASK FOR EACH REQUEST (from your study):\n${planLines.join('\n')}\n`:''}${verseLines.length?`\nVERSES TO QUOTE FROM (King James Version):\n${verseLines.join('\n')}\n`:''}`;
+  ai.planVerses=verseLines.length;
+  const prompt=(thanks?'Prayers the Lord has answered:\n':'My prayer requests:\n')+ai.list.map(i=>itemLine(i,thanks)).join('\n')+(ai.extra?`\n\nAlso: ${ai.extra}`:'')+`\n\nToday is ${fmtD(Date.now())}. Please write the prayer.`;
+  ai.msgs=[{role:'user',content:prompt}];
+  PROGRESS(2,verseLines.length?`Writing your prayer from ${verseLines.length} verses chosen for your requests…`:'Writing your prayer…');
+  Android.askClaude2('write',lsGet('pj.model','claude-sonnet-5-5'),ai.sys,JSON.stringify(ai.msgs),2000);
+}
+function onWrite(p,refined){
+  ai.busy=false;const b=$('#aigo');if(b){b.disabled=false;b.textContent='Write a new one'}
+  if(!p.ok){const o=$('#aiOut');if(o)o.insertAdjacentHTML('beforeend',`<p class="red">Couldn’t ${refined?'revise':'write'} the prayer: ${esc(p.error)}</p>`);if(refined)showPrayer();return}
+  PROGRESS(3,'Checking every quotation against the King James Bible…');
+  const v=verifyPrayer(p.text);
+  if(ai.text)ai.versions.push({text:ai.text,v:ai.v});
+  ai.text=v.text;ai.v=v;ai.rated=false;
+  ai.msgs=[ai.msgs[0],{role:'assistant',content:ai.text}];
+  rememberRefs(ai.text);haptic();showPrayer();
+}
+function missingNames(text){
+  const T=text.toLowerCase();
+  return ai.list.filter(i=>{const words=i.name.toLowerCase().replace(/[’']s\b/g,'').split(/[^a-z0-9]+/).filter(w=>w.length>2&&!['the','and','for','our','my','with'].includes(w));return words.length&&!words.some(w=>T.includes(w))}).map(i=>i.name);
+}
+function showPrayer(){
+  const out=$('#aiOut');if(!out)return;
+  const miss=ai.kind==='thanks'?[]:missingNames(ai.text);
+  const R=(a,l,x='')=>`<button class="ghost" type="button" data-act="aref" data-r="${a}"${x}>${l}</button>`;
+  out.innerHTML=`<div class="aiout">${esc(ai.text)}</div>
+  ${verifyBadge(ai.v)}
+  ${miss.length?`<p class="lbl">Not clearly mentioned: ${esc(miss.join(', '))}. Use “Pray more for…” below.</p>`:''}
   <div class="row">${ai.kind==='thanks'?'':`<button class="pray" type="button" data-act="aiprayed">I prayed this (${ai.ids.length})</button>`}<button class="ghost" type="button" data-act="aisave">Save to Prayers</button><button class="ghost" type="button" data-act="aicopy">Copy</button><button class="ghost" type="button" data-act="aishare">Share</button></div>
-  <p class="lbl">Theme: ${esc(ai.lens||'')} · written by Claude. Check quotations against your Bible.</p>`;
+  <div class="rate" id="rate">${ai.rated?'<span class="lbl">Thanks — future prayers will take this into account.</span>':`<span class="lbl">Did this prayer help?</span><button class="ghost" type="button" data-act="rateup">Yes, more like this</button><button class="ghost" type="button" data-act="ratedown">Not quite</button>`}</div>
+  <h3 class="sub" style="font-size:22px">Refine this prayer</h3>
+  <div class="row refine">${R('shorter','Shorter')}${R('longer','Longer')}${R('scripture','More Scripture')}${R('personal','More personal')}${R('simpler','Simpler words')}${R('praise','More praise')}${R('jesus','More about Jesus')}${ai.versions.length?`<button class="ghost" type="button" data-act="aundo">Previous version</button>`:''}</div>
+  <label class="field">Pray more for…<select id="amore"><option value="">Choose a request</option>${ai.list.map(i=>`<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('')}</select></label>
+  <form id="acust" class="bar"><input id="acustt" maxlength="300" placeholder="Or tell Claude what to change…" aria-label="Change request"><button class="pray" type="submit">Revise</button></form>
+  ${ai.v&&ai.v.used.length?`<details><summary>Verses in this prayer (${ai.v.used.length})</summary>${ai.v.used.map(u=>`<div class="sc"><div class="ref">${esc(u.label)} (KJV)</div><blockquote>${esc(u.text)}</blockquote></div>`).join('')}</details>`:''}
+  <p class="lbl">Theme: ${esc(ai.lens||'')} · written by Claude, Scripture checked in the app.</p>`;
+  $('#amore').addEventListener('change',e=>{const it=get(e.target.value);if(it)refine(`Pray more fully and specifically for "${it.name}"${it.note?` (${it.note})`:''}, with a fitting verse, while keeping the rest of the prayer.`)});
+  $('#acust').addEventListener('submit',e=>{e.preventDefault();const t=$('#acustt').value.trim();if(t)refine(t)});
   out.scrollIntoView({behavior:'smooth',block:'start'});
+}
+const REFINE={shorter:'Make it about half as long, keeping the heart of it and every request.',longer:'Make it about half again as long, going deeper on each request.',
+ scripture:'Weave in more Scripture: add two or three more fitting quotations.',personal:'Make it more personal and specific to the details of each request, less general.',
+ simpler:'Use simpler, plainer words and shorter sentences, so a child could follow it.',praise:'Add more praise and thanksgiving for who God is and what he has done.',
+ jesus:'Center it more on Jesus: his words, his works, his cross and resurrection, and his love for each person named.'};
+function refine(instr){
+  if(ai.busy||!ai.msgs)return;ai.busy=true;
+  const o=$('#aiOut');o.innerHTML=`<div class="steps"><b>Revising</b> · ${esc(instr.length>80?instr.slice(0,80)+'…':instr)}</div>`;
+  const msgs=[...ai.msgs,{role:'user',content:`Please revise the prayer: ${instr}\nKeep quotations exact and in the same format ("…" (Reference)). Output only the revised prayer.`}];
+  ai.msgs=msgs.slice(0,2);ai.pendingInstr=instr;
+  Android.askClaude2('refine',lsGet('pj.model','claude-sonnet-5-5'),ai.sys,JSON.stringify(msgs),2000);
+}
+function rate(liked,note){
+  const fb=getFb();fb.unshift({t:Date.now(),liked,note:note||'',theme:ai.lens||'',shape:ai.shape||''});
+  lsSet('pj.fb',JSON.stringify(fb.slice(0,40)));scheduleBackup();ai.rated=true;
+}
+window.addEventListener('claude-result',()=>{});
+
+function aiResult(p){
+  const tag=p.tag||'';
+  if(tag==='family'||ai.target==='family'){ai.busy=false;ai.target='';const o=$('#kidAi');const b=document.querySelector('[data-act=ftai]');if(b){b.disabled=false;b.textContent='Write another with Claude'}
+    if(!p.ok){if(o)o.innerHTML=`<p class="red">Couldn’t write the prayer: ${esc(p.error)}</p>`;return}
+    const v=verifyPrayer(p.text);rememberRefs(v.text);haptic();
+    if(o)o.innerHTML=`<div class="aiout">${esc(v.text)}</div>${verifyBadge(v)}<p class="lbl">Theme: ${esc(ai.lens||'')} · written by Claude.</p>`;return}
+  if(tag==='plan')return onPlan(p);
+  if(tag==='write')return onWrite(p,false);
+  if(tag==='refine'){if(!p.ok){ai.busy=false;showPrayer();return toast('Couldn’t revise: '+p.error)}return onWrite(p,true)}
 }
 
 /* ---------- More ---------- */
@@ -692,6 +848,7 @@ function restoreData(text){
   if(data&&Array.isArray(data.prayers))for(const p of data.prayers)if(p&&typeof p.text==='string'&&!saved.some(x=>x.id===p.id))saved.push({id:String(p.id||uid8()).slice(0,40),t:+p.t||Date.now(),text:p.text.slice(0,20000),names:Array.isArray(p.names)?p.names.map(String).slice(0,60):[],ids:Array.isArray(p.ids)?p.ids.map(String).slice(0,60):[],kind:p.kind==='thanks'?'thanks':'pray',theme:String(p.theme||'').slice(0,80)});
   if(data&&Array.isArray(data.family))for(const f of data.family)if(f&&typeof f.name==='string'&&f.name&&!family.some(x=>x.name===f.name))family.push({name:f.name.slice(0,40),kid:!!f.kid,age:String(f.age||'').slice(0,3)});
   saveFamily();
+  if(data&&data.settings){if(typeof data.settings.prefs==='string'&&!lsGet('pj.prefs',''))lsSet('pj.prefs',data.settings.prefs.slice(0,1500));if(Array.isArray(data.settings.fb)&&!jGet('pj.fb',[]).length)lsSet('pj.fb',JSON.stringify(data.settings.fb.slice(0,40)))}
   let n=0;for(const r of list){if(!r||typeof r.name!=='string')continue;const it=cleanItem(r);
     if(it.grp&&!groups.includes(it.grp))groups.push(it.grp);
     items=items.filter(x=>x.id!==it.id);items.push(it);n++}
@@ -744,6 +901,12 @@ function renderMore(){
     <option value="claude-opus-5-5">Opus 5.5 · most thoughtful</option>
     <option value="claude-haiku-5-5">Haiku 5.5 · fastest, cheapest</option></select></label>
   <p class="lbl">The key stays on this phone. The names, details and updates of the requests you choose are sent to Anthropic to write the prayer.</p>
+  </section>
+  <section class="sec"><h2>How you like to pray</h2>
+  <p>Tell Claude about yourself and your prayers. It’s included every time a prayer is written.</p>
+  <label class="field">Your preferences<textarea id="prefs" maxlength="1500" placeholder="e.g. I love praying the Psalms. Keep it humble and honest. Mention that I’m praying as a husband and father. Avoid flowery language.">${esc(lsGet('pj.prefs',''))}</textarea></label>
+  <div class="row"><button class="pray" type="button" data-act="prefsave">Save preferences</button>${getFb().length?`<button class="ghost" type="button" data-act="fbclear">Clear ${getFb().length} ratings</button>`:''}</div>
+  <p class="lbl">Your “Yes, more like this” and “Not quite” ratings are also remembered and used to shape future prayers.</p>
   </section>`:''}`;
   const m=$('#model');if(m){m.value=lsGet('pj.model','claude-sonnet-5-5');m.addEventListener('change',()=>lsSet('pj.model',m.value))}
   $('#fadd').addEventListener('submit',e=>{e.preventDefault();const n=$('#fname').value.trim();if(!n)return;if(n===WHOLE||family.some(f=>f.name===n))return toast('That name is already in your family');family.push({name:n,kid:false,age:''});saveFamily();renderMore();famEdit(family.length-1)});
@@ -875,7 +1038,7 @@ ${vb.text}`;
   ai={ids:reqs.map(i=>i.id),kind:'pray',text:'',busy:true,names:reqs.map(i=>i.name),target:'family',lens:vb.lens};
   const b=document.querySelector('[data-act=ftai]');if(b){b.disabled=true;b.textContent='Writing…'}
   $('#kidAi').innerHTML='<p class="lbl">Claude is writing…</p>';
-  Android.askClaude(lsGet('pj.model','claude-sonnet-5-5'),system,prompt);
+  Android.askClaude2('family',lsGet('pj.model','claude-sonnet-5-5'),system+prefsBlock(),JSON.stringify([{role:'user',content:prompt}]),1200);
 }
 
 function famEdit(k){
@@ -941,6 +1104,13 @@ function act(a,b){
   case 'aiall':document.querySelectorAll('#pick input[name=pi]').forEach(x=>x.checked=true);return syncPick();
   case 'ainone':document.querySelectorAll('#pick input[name=pi]').forEach(x=>x.checked=false);return syncPick();
   case 'aigo':return aiGo();
+  case 'aref':return refine(REFINE[d.r]);
+  case 'aundo':{const pv=ai.versions.pop();if(pv){ai.text=pv.text;ai.v=pv.v;ai.msgs=[ai.msgs[0],{role:'assistant',content:pv.text}]}return showPrayer()}
+  case 'rateup':rate(true,'');return showPrayer();
+  case 'ratedown':{$('#rate').innerHTML=`<form id="ratef" class="bar" style="width:100%"><input id="ratet" maxlength="300" placeholder="What should be different next time?" aria-label="What should be different"><button class="pray" type="submit">Send</button></form>`;
+    $('#ratet').focus();$('#ratef').addEventListener('submit',e=>{e.preventDefault();const n=$('#ratet').value.trim();rate(false,n);if(n){refine(n)}else showPrayer();toast('Thanks — future prayers will take this into account')});return}
+  case 'prefsave':lsSet('pj.prefs',$('#prefs').value.trim());scheduleBackup();return toast('Saved — Claude will use this in every prayer');
+  case 'fbclear':lsSet('pj.fb','[]');scheduleBackup();renderMore();return toast('Feedback cleared');
   case 'aicopy':return copy(ai.text);
   case 'aishare':return Android.share(ai.text);
   case 'aisave':saved.push({id:uid8(),t:Date.now(),text:ai.text,names:ai.names,ids:ai.ids,kind:ai.kind,theme:ai.lens||''});saveSaved();b.disabled=true;b.textContent='Saved';return toast('Saved to Prayers');

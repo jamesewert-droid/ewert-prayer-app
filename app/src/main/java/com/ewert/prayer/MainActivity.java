@@ -27,6 +27,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -39,6 +40,22 @@ public class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExecutorService net = Executors.newSingleThreadExecutor();
     private String pendingBackup;
+    private HashMap<String, String> kjv;
+
+    /** Loads the bundled King James text (assets/kjv.tsv: book, chapter, verse, text). */
+    private synchronized HashMap<String, String> kjv() {
+        if (kjv != null) return kjv;
+        HashMap<String, String> m = new HashMap<>(40000);
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("kjv.tsv"), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] f = line.split("\t", 4);
+                if (f.length == 4) m.put(f[0] + "|" + f[1] + "|" + f[2], f[3]);
+            }
+        } catch (Exception ignored) { }
+        kjv = m;
+        return m;
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -291,9 +308,36 @@ public class MainActivity extends Activity {
             return prefs.getString("apiKey", "").length() > 0;
         }
 
-        /** Calls the Claude API. Result arrives as onNative('claude', {ok, text | error}). */
+        /** Returns the KJV text for each key "Book|chapter|verse" (null when there is no such verse). */
+        @JavascriptInterface
+        public String kjvVerses(String keysJson) {
+            JSONArray out = new JSONArray();
+            try {
+                JSONArray keys = new JSONArray(keysJson);
+                HashMap<String, String> m = kjv();
+                for (int i = 0; i < keys.length(); i++) {
+                    String t = m.get(keys.optString(i));
+                    out.put(t == null ? JSONObject.NULL : t);
+                }
+            } catch (Exception ignored) { }
+            return out.toString();
+        }
+
+        /** Single-turn call kept for older code paths. */
         @JavascriptInterface
         public void askClaude(final String model, final String system, final String prompt) {
+            try {
+                JSONArray msgs = new JSONArray();
+                msgs.put(new JSONObject().put("role", "user").put("content", prompt));
+                askClaude2("", model, system, msgs.toString(), 1500);
+            } catch (Exception e) {
+                emit("claude", obj("ok", false, "tag", "", "error", String.valueOf(e.getMessage())));
+            }
+        }
+
+        /** Calls the Claude API with a full message list. Result arrives as onNative('claude', {tag, ok, text | error}). */
+        @JavascriptInterface
+        public void askClaude2(final String tag, final String model, final String system, final String messagesJson, final int maxTokens) {
             final String key = prefs.getString("apiKey", "");
             net.execute(new Runnable() {
                 @Override public void run() {
@@ -302,16 +346,14 @@ public class MainActivity extends Activity {
                         if (key.isEmpty()) throw new Exception("Add your Claude API key in More first.");
                         JSONObject body = new JSONObject();
                         body.put("model", model);
-                        body.put("max_tokens", 1500);
+                        body.put("max_tokens", maxTokens > 0 ? maxTokens : 1500);
                         body.put("system", system);
-                        JSONArray msgs = new JSONArray();
-                        msgs.put(new JSONObject().put("role", "user").put("content", prompt));
-                        body.put("messages", msgs);
+                        body.put("messages", new JSONArray(messagesJson));
 
                         c = (HttpURLConnection) new URL("https://api.anthropic.com/v1/messages").openConnection();
                         c.setRequestMethod("POST");
                         c.setConnectTimeout(20000);
-                        c.setReadTimeout(90000);
+                        c.setReadTimeout(120000);
                         c.setDoOutput(true);
                         c.setRequestProperty("content-type", "application/json");
                         c.setRequestProperty("x-api-key", key);
@@ -332,6 +374,7 @@ public class MainActivity extends Activity {
                             JSONObject err = res.optJSONObject("error");
                             String msg = err != null ? err.optString("message", "") : "";
                             if (code == 401) msg = "The API key was not accepted. Check it in More.";
+                            if (code == 429 || code == 529) msg = "Claude is busy right now. Please try again in a minute.";
                             throw new Exception(msg.isEmpty() ? ("Claude API error " + code) : msg);
                         }
                         JSONArray content = res.optJSONArray("content");
@@ -342,11 +385,11 @@ public class MainActivity extends Activity {
                                 if (part != null && "text".equals(part.optString("type"))) text.append(part.optString("text"));
                             }
                         }
-                        emit("claude", obj("ok", true, "text", text.toString().trim()));
+                        emit("claude", obj("ok", true, "tag", tag, "text", text.toString().trim()));
                     } catch (java.net.UnknownHostException e) {
-                        emit("claude", obj("ok", false, "error", "No internet connection."));
+                        emit("claude", obj("ok", false, "tag", tag, "error", "No internet connection."));
                     } catch (Exception e) {
-                        emit("claude", obj("ok", false, "error", String.valueOf(e.getMessage())));
+                        emit("claude", obj("ok", false, "tag", tag, "error", String.valueOf(e.getMessage())));
                     } finally {
                         if (c != null) c.disconnect();
                     }
